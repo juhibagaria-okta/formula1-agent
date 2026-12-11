@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Formula 1 Agent</title>
+<style>
+  :root { --bg:#0f1115; --panel:#181b21; --line:#2a2f38; --text:#e8eaed; --muted:#9aa3af; --red:#e10600; --papaya:#ff8000; --ok:#3ecf8e; --bad:#ff6b6b; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid var(--line); background:var(--panel); }
+  header h1 { font-size:16px; margin:0; }
+  header .stripe { width:6px; height:22px; background:linear-gradient(var(--red) 50%, var(--papaya) 50%); border-radius:2px; }
+  header .meta { color:var(--muted); font-size:12px; margin-left:auto; text-align:right; }
+  button { background:#262b34; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; cursor:pointer; font:inherit; }
+  button:hover { border-color:#4a5260; }
+  button.primary { background:var(--red); border-color:var(--red); }
+  main { display:grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap:12px; padding:12px; height:calc(100vh - 53px); }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:8px; display:flex; flex-direction:column; min-height:0; }
+  section > h2 { margin:0; padding:10px 12px; font-size:13px; color:var(--muted); border-bottom:1px solid var(--line); text-transform:uppercase; letter-spacing:.04em; }
+  .scroll { overflow:auto; padding:12px; flex:1; }
+  .msg { margin:0 0 10px; max-width:92%; }
+  .msg.user { margin-left:auto; }
+  .bubble { padding:8px 10px; border-radius:8px; background:#222731; white-space:pre-wrap; word-break:break-word; font-family: ui-monospace, Menlo, monospace; font-size:12.5px; }
+  .msg.user .bubble { background:#3a2a2a; font-family:inherit; font-size:14px; }
+  .chips { display:flex; flex-wrap:wrap; gap:6px; padding:8px 12px; border-top:1px solid var(--line); }
+  form.send { display:flex; gap:8px; padding:12px; border-top:1px solid var(--line); }
+  form.send input { flex:1; background:#10131a; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font:inherit; }
+  .right { display:grid; grid-template-rows: 1.2fr 1fr; gap:12px; min-height:0; }
+  .tool { border:1px solid var(--line); border-radius:6px; padding:8px; margin-bottom:8px; }
+  .tool h3 { margin:0 0 2px; font-size:13px; }
+  .tool p { margin:0 0 6px; color:var(--muted); font-size:12px; }
+  .badge { font-size:10px; padding:1px 6px; border-radius:10px; margin-left:6px; background:#2b2f38; color:var(--muted); }
+  .badge.write { background:#4a2c12; color:var(--papaya); }
+  .field { display:flex; gap:6px; align-items:center; margin-bottom:4px; }
+  .field label { width:110px; color:var(--muted); font-size:12px; }
+  .field input, .field select { flex:1; background:#10131a; color:var(--text); border:1px solid var(--line); border-radius:4px; padding:4px 6px; font:inherit; min-width:0; }
+  .trace-item { font-size:12px; border-bottom:1px solid var(--line); padding:6px 0; }
+  .trace-item .ok { color:var(--ok); } .trace-item .bad { color:var(--bad); }
+  .trace-item code { color:var(--muted); word-break:break-all; }
+  .confirm { margin-top:6px; display:flex; gap:6px; }
+  .note { color:var(--muted); font-size:12px; }
+  a { color:var(--papaya); }
+</style>
+</head>
+<body>
+<header>
+  <div class="stripe"></div>
+  <h1>Formula 1 Agent</h1>
+  <div class="meta"><span id="who">Loading…</span><br><span id="info"></span></div>
+  <button id="logout">Sign out</button>
+</header>
+<main>
+  <section>
+    <h2>Chat</h2>
+    <div class="scroll" id="log"></div>
+    <div class="chips" id="chips"></div>
+    <form class="send" id="form">
+      <input id="input" autocomplete="off" placeholder="Try: standings, parts ferrari, whoami, help" maxlength="500">
+      <button class="primary" type="submit">Send</button>
+    </form>
+  </section>
+  <div class="right">
+    <section>
+      <h2>Tools available through the gateway</h2>
+      <div class="scroll" id="tools"><span class="note">Loading tools…</span></div>
+    </section>
+    <section>
+      <h2>Tool-call trace</h2>
+      <div class="scroll" id="trace"><span class="note">No calls yet.</span></div>
+    </section>
+  </div>
+</main>
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  let csrf = "";
+
+  const el = (tag, props = {}, ...kids) => {
+    const n = Object.assign(document.createElement(tag), props);
+    for (const k of kids) n.append(k);
+    return n;
+  };
+
+  async function api(path, body) {
+    const res = await fetch(path, {
+      method: body ? "POST" : "GET",
+      headers: body ? { "content-type": "application/json", "x-csrf-token": csrf } : {},
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    if (res.status === 401) { location.href = "/login"; throw new Error("login_required"); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw Object.assign(new Error(data.message || data.error || res.statusText), { data });
+    return data;
+  }
+
+  function addMsg(who, text, extra) {
+    const wrap = el("div", { className: `msg ${who}` }, el("div", { className: "bubble", textContent: text }));
+    if (extra) wrap.append(extra);
+    $("log").append(wrap);
+    $("log").scrollTop = $("log").scrollHeight;
+    return wrap;
+  }
+
+  function addTrace(entries) {
+    const box = $("trace");
+    if (box.querySelector(".note")) box.textContent = "";
+    for (const t of entries || []) {
+      const row = el("div", { className: "trace-item" },
+        el("span", { className: t.ok ? "ok" : "bad", textContent: t.ok ? "OK " : "ERROR " }),
+        el("strong", { textContent: t.tool }),
+        el("span", { className: "note", textContent: `  ${t.ms} ms` }),
+        el("br"),
+        el("code", { textContent: JSON.stringify(t.args) }),
+        el("br"),
+        el("span", { className: "note", textContent: t.summary }));
+      box.prepend(row);
+    }
+  }
+
+  function consentLink(url) {
+    if (!url || !/^https?:\/\//i.test(url)) return null;
+    return el("div", { className: "note" }, "Access needs your consent: ", el("a", { href: url, target: "_blank", rel: "noopener noreferrer", textContent: "Grant access" }), ", then try again.");
+  }
+
+  function confirmBar(pending) {
+    const bar = el("div", { className: "confirm" });
+    const yes = el("button", { className: "primary", textContent: "Confirm" });
+    const no = el("button", { textContent: "Cancel" });
+    yes.onclick = async () => {
+      bar.remove();
+      await runTool(pending.tool, pending.args, true);
+    };
+    no.onclick = () => { bar.remove(); addMsg("bot", "Cancelled."); };
+    bar.append(yes, no);
+    return bar;
+  }
+
+  async function runTool(tool, args, confirmed) {
+    try {
+      const out = await api("/api/tool", { tool, args, confirm: confirmed === true });
+      addMsg("bot", out.reply, consentLink(out.consentUrl));
+      addTrace(out.trace);
+    } catch (e) { addMsg("bot", `Error: ${e.message}`); }
+  }
+
+  async function send(text) {
+    if (!text.trim()) return;
+    addMsg("user", text);
+    try {
+      const out = await api("/api/chat", { message: text });
+      addMsg("bot", out.reply, out.pendingConfirmation ? confirmBar(out.pendingConfirmation) : consentLink(out.consentUrl));
+      addTrace(out.trace);
+    } catch (e) { addMsg("bot", `Error: ${e.message}`); }
+  }
+
+  function toolCard(tool) {
+    const props = (tool.inputSchema && tool.inputSchema.properties) || {};
+    const required = new Set((tool.inputSchema && tool.inputSchema.required) || []);
+    const inputs = {};
+    const card = el("div", { className: "tool" });
+    card.append(el("h3", { textContent: tool.name }, tool.write ? el("span", { className: "badge write", textContent: "write" }) : el("span", { className: "badge", textContent: "read" })));
+    card.append(el("p", { textContent: tool.description.replace(/^WRITE:\s*/, "") }));
+
+    for (const [name, schema] of Object.entries(props)) {
+      const type = schema.type;
+      const enums = schema.enum || (schema.anyOf && schema.anyOf.flatMap((s) => s.enum || [])) || null;
+      let input;
+      if (enums && enums.length) {
+        input = el("select");
+        if (!required.has(name)) input.append(el("option", { value: "", textContent: "(any)" }));
+        for (const v of enums) input.append(el("option", { value: v, textContent: v }));
+      } else {
+        input = el("input", { type: type === "integer" || type === "number" ? "number" : "text", placeholder: type === "array" ? "comma separated" : (schema.description || type || "") });
+      }
+      inputs[name] = { input, type, schema };
+      card.append(el("div", { className: "field" }, el("label", { textContent: name + (required.has(name) ? " *" : "") }), input));
+    }
+
+    const run = el("button", { textContent: "Run" });
+    run.onclick = async () => {
+      const args = {};
+      for (const [name, { input, type }] of Object.entries(inputs)) {
+        const v = input.value.trim();
+        if (v === "") continue;
+        args[name] = type === "integer" || type === "number" ? Number(v) : type === "array" ? v.split(",").map((s) => s.trim()).filter(Boolean) : v;
+      }
+      if (tool.write) {
+        const bar = confirmBar({ tool: tool.name, args });
+        card.append(bar);
+        card.append(el("div", { className: "note", textContent: `Confirm ${tool.name} ${JSON.stringify(args)}` }));
+      } else {
+        await runTool(tool.name, args, false);
+      }
+    };
+    card.append(run);
+    return card;
+  }
+
+  async function loadTools() {
+    const box = $("tools");
+    try {
+      const { tools } = await api("/api/tools");
+      box.textContent = "";
+      if (!tools.length) { box.append(el("span", { className: "note", textContent: "The gateway exposes no tools to this agent." })); return; }
+      for (const t of tools) box.append(toolCard(t));
+    } catch (e) { box.textContent = `Could not load tools: ${e.message}`; }
+  }
+
+  async function init() {
+    const me = await api("/api/me");
+    if (!me.authenticated) { location.href = "/login"; return; }
+    csrf = me.csrf;
+    const u = me.user || {};
+    $("who").textContent = u.name || u.email || u.sub || "Signed in";
+    $("info").textContent = `gateway: ${me.gatewayHost || "n/a"} | brain: ${me.brain}${me.devMode ? " | DEV MODE (no Okta)" : ""}`;
+    for (const c of ["standings", "teams", "drivers", "parts ferrari", "results r1", "whoami", "help"]) {
+      const b = el("button", { textContent: c });
+      b.onclick = () => send(c);
+      $("chips").append(b);
+    }
+    addMsg("bot", "Hi! I answer Formula 1 questions using only the tools the Okta Agent Gateway lets me see.\nType help for examples.");
+    loadTools();
+  }
+
+  $("form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    const v = $("input").value;
+    $("input").value = "";
+    send(v);
+  });
+
+  $("logout").onclick = async () => {
+    try { await api("/logout", {}); } catch { /* ignore */ }
+    location.href = "/login";
+  };
+
+  init().catch((e) => { if (e.message !== "login_required") $("who").textContent = `Error: ${e.message}`; });
+})();
+</script>
+</body>
+</html>

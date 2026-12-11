@@ -1,0 +1,34 @@
+services:
+  - type: web
+    name: formula1-agent
+    runtime: node
+    # The free plan sleeps when idle, which only makes the first page load slow for this app.
+    plan: free
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: SESSION_SECRET
+        generateValue: true
+      - key: AUTH_SCOPES
+        value: openid profile
+      # Set these in the Render dashboard. Never commit real values.
+      - key: GATEWAY_URL
+        sync: false
+      - key: OKTA_ISSUER
+        sync: false
+      - key: AGENT_CLIENT_ID
+        sync: false
+      - key: AGENT_CLIENT_SECRET
+        sync: false
+      - key: AGENT_REDIRECT_URI
+        sync: false
+      # Optional: enables the model-backed brain. Leave unset to use the built-in command planner.
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: ANTHROPIC_BASE_URL
+        sync: false
