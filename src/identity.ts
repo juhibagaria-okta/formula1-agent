@@ -38,3 +38,19 @@ export function identityOf(token: string | undefined, configuredClientId: string
     return null;
   }
 }
+
+/**
+ * Text appended to a `whoami` reply: the agent and user as the Agent Gateway sees the call.
+ * The MCP server only receives the gateway's own client id, so the agent is shown from the token
+ * this app holds, which is the same identity the gateway records in its activity log.
+ */
+export function gatewayViewOf(identity: CallerIdentity | null, agentName: string): string | null {
+  if (!identity?.agent || !identity.user) return null;
+  return [
+    "",
+    "--- As the Agent Gateway sees this call ---",
+    `actor (agent):  ${agentName} (${identity.agent})`,
+    `subject (user): ${identity.user}`,
+    "The MCP server above receives the gateway's own client id and no act claim; the agent is recorded by the gateway.",
+  ].join("\n");
+}

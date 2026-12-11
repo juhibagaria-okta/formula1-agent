@@ -11,7 +11,7 @@ import { z } from "zod";
 const { createApp } = await import("../dist/app.js");
 const { loadConfig } = await import("../dist/config.js");
 const { RulesBrain } = await import("../dist/brain/rules.js");
-const { identityOf } = await import("../dist/identity.js");
+const { identityOf, gatewayViewOf } = await import("../dist/identity.js");
 
 let n = 0;
 let failed = 0;
@@ -252,6 +252,9 @@ check("identity: user and agent come from the token", idOk?.user === "alice@exam
 check("identity: scopes and expiry are read", idOk?.scopes.join() === "openid,offline_access" && idOk?.expiresAt === 1999999999);
 check("identity: matches the registered client", idOk?.agentMatchesConfigured === true && identityOf(idTok, "wlpOTHER")?.agentMatchesConfigured === false);
 check("identity: opaque or missing token gives null", identityOf("not-a-jwt", "x") === null && identityOf(undefined, "x") === null);
+const gv = gatewayViewOf(idOk, "Demo Agent");
+check("whoami view names the agent and the user", gv?.includes("Demo Agent (wlpAGENT)") && gv?.includes("alice@example.com"));
+check("whoami view is empty without a token identity", gatewayViewOf(null, "Demo Agent") === null);
 check("identity: never contains the token", !JSON.stringify(idOk).includes(idTok));
 check("config: agent display name defaults and can be set", loadConfig(baseEnv).agentName === "Formula 1 Agent" && loadConfig({ ...baseEnv, AGENT_NAME: "Demo Agent" }).agentName === "Demo Agent");
 check("identity: /api/me has identity key and no token", "identity" in (await json(await a.request("/api/me"))) && !JSON.stringify(await json(await a.request("/api/me"))).includes(ACCESS_TOKEN));

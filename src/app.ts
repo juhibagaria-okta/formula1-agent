@@ -9,7 +9,7 @@ import { LlmBrain } from "./brain/llm.js";
 import { RulesBrain } from "./brain/rules.js";
 import type { Config } from "./config.js";
 import { consentUrl, formatText, summarize } from "./format.js";
-import { identityOf } from "./identity.js";
+import { gatewayViewOf, identityOf } from "./identity.js";
 import { callTool, GatewayAuthError, listTools, type ToolInfo } from "./gateway.js";
 
 declare module "express-session" {
@@ -209,7 +209,9 @@ export function createApp(cfg: Config, brainOverride?: Brain) {
         });
       }
       const out = await runTool(req, tool.name, plan.args);
-      res.json({ reply: out.text, trace: [out.trace], consentUrl: out.consentUrl });
+      // For whoami, add the agent and user as the gateway sees the call (the MCP server cannot show the agent).
+      const gatewayView = /(^|_)whoami$/.test(tool.name) && out.ok ? gatewayViewOf(identityOf(tokenOf(req), cfg.clientId), cfg.agentName) : null;
+      res.json({ reply: gatewayView ? `${out.text}\n${gatewayView}` : out.text, trace: [out.trace], consentUrl: out.consentUrl });
     } catch (err) {
       if (err instanceof GatewayAuthError) return loginRequired(req, res);
       next(err);
