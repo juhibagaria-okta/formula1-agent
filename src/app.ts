@@ -9,6 +9,7 @@ import { LlmBrain } from "./brain/llm.js";
 import { RulesBrain } from "./brain/rules.js";
 import type { Config } from "./config.js";
 import { consentUrl, formatText, summarize } from "./format.js";
+import { identityOf } from "./identity.js";
 import { callTool, GatewayAuthError, listTools, type ToolInfo } from "./gateway.js";
 
 declare module "express-session" {
@@ -28,6 +29,9 @@ interface TraceEntry {
   ok: boolean;
   summary: string;
   ms: number;
+  /** Who the gateway sees acting (the registered agent) and for whom (the signed-in user). */
+  actor?: { type: "Agent"; id: string; displayName: string };
+  subject?: { type: "User"; alternateId: string };
 }
 
 const publicDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "public");
@@ -92,6 +96,9 @@ export function createApp(cfg: Config, brainOverride?: Brain) {
       text = err instanceof Error ? err.message : "Tool call failed.";
     }
     const trace: TraceEntry = { tool, args, ok, summary: summarize(text), ms: Date.now() - started };
+    const who = identityOf(tokenOf(req), cfg.clientId);
+    if (who?.agent) trace.actor = { type: "Agent", id: who.agent, displayName: cfg.agentName };
+    if (who?.user) trace.subject = { type: "User", alternateId: who.user };
     return { ok, text: formatText(text), trace, consentUrl: consentUrl(text) };
   }
 
@@ -157,6 +164,8 @@ export function createApp(cfg: Config, brainOverride?: Brain) {
     });
   });
 
+  const withName = <T extends object>(id: T | null) => (id ? { ...id, agentName: cfg.agentName } : null);
+
   app.get("/api/me", (req, res) => {
     res.json({
       authenticated: isLoggedIn(req),
@@ -165,6 +174,8 @@ export function createApp(cfg: Config, brainOverride?: Brain) {
       csrf: csrfOf(req),
       brain: brain.name,
       gatewayHost: safeHost(cfg.gatewayUrl),
+      // Who the gateway sees: the user plus the agent's client id, decoded from the token (never the token).
+      identity: cfg.devNoAuth ? null : withName(identityOf(req.session.accessToken, cfg.clientId)),
     });
   });
 

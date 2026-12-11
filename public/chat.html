@@ -40,6 +40,14 @@
   .trace-item code { color:var(--muted); word-break:break-all; }
   .confirm { margin-top:6px; display:flex; gap:6px; }
   .note { color:var(--muted); font-size:12px; }
+  .identity { display:flex; flex-wrap:wrap; align-items:center; gap:8px 18px; padding:8px 16px; border-bottom:1px solid var(--line); background:#14171d; font-size:12.5px; }
+  .identity[hidden] { display:none; }
+  .identity .who { display:flex; align-items:center; gap:6px; }
+  .identity .tag { font-size:10px; text-transform:uppercase; letter-spacing:.05em; color:var(--muted); }
+  .identity code { background:#222731; border-radius:4px; padding:1px 6px; word-break:break-all; }
+  .identity .arrow { color:var(--muted); }
+  .identity .ok { color:var(--ok); }
+  .identity .warn { color:var(--papaya); }
   a { color:var(--papaya); }
 </style>
 </head>
@@ -50,6 +58,7 @@
   <div class="meta"><span id="who">Loading…</span><br><span id="info"></span></div>
   <button id="logout">Sign out</button>
 </header>
+<div class="identity" id="identity" hidden></div>
 <main>
   <section>
     <h2>Chat</h2>
@@ -111,6 +120,8 @@
         el("strong", { textContent: t.tool }),
         el("span", { className: "note", textContent: `  ${t.ms} ms` }),
         el("br"),
+        t.actor ? el("span", { className: "note", textContent: `actor: ${t.actor.displayName} (${t.actor.id}) | subject: ${t.subject ? t.subject.alternateId : "unknown"}` }) : "",
+        t.actor ? el("br") : "",
         el("code", { textContent: JSON.stringify(t.args) }),
         el("br"),
         el("span", { className: "note", textContent: t.summary }));
@@ -207,6 +218,20 @@
     } catch (e) { box.textContent = `Could not load tools: ${e.message}`; }
   }
 
+  function renderIdentity(id) {
+    const box = $("identity");
+    if (!id) { box.hidden = true; return; }
+    const part = (tag, value, title) => el("span", { className: "who" }, el("span", { className: "tag", textContent: tag }), el("code", { textContent: value || "unknown", title: title || "" }));
+    box.replaceChildren(
+      part("Actor (agent)", `${id.agentName || "Agent"} · ${id.agent || "unknown"}`, "Client id of the registered agent"),
+      el("span", { className: "arrow", textContent: "acting for" }),
+      part("Subject (user)", id.user, id.userId ? `Okta user id ${id.userId}` : ""),
+      el("span", { className: id.agentMatchesConfigured ? "ok" : "warn", textContent: id.agentMatchesConfigured ? "matches this app's registered client" : "does not match this app's registered client" }),
+      el("span", { className: "note", textContent: `Scopes sent to the gateway: ${(id.scopes || []).join(" ") || "none"}` }),
+    );
+    box.hidden = false;
+  }
+
   async function init() {
     const me = await api("/api/me");
     if (!me.authenticated) { location.href = "/login"; return; }
@@ -214,6 +239,7 @@
     const u = me.user || {};
     $("who").textContent = u.name || u.email || u.sub || "Signed in";
     $("info").textContent = `gateway: ${me.gatewayHost || "n/a"} | brain: ${me.brain}${me.devMode ? " | DEV MODE (no Okta)" : ""}`;
+    renderIdentity(me.identity);
     for (const c of ["standings", "teams", "drivers", "parts ferrari", "results r1", "whoami", "help"]) {
       const b = el("button", { textContent: c });
       b.onclick = () => send(c);

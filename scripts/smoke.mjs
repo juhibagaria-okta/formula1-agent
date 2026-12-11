@@ -3,7 +3,7 @@ import crypto from "node:crypto";
 import http from "node:http";
 import net from "node:net";
 import express from "express";
-import { exportJWK, generateKeyPair, SignJWT } from "jose";
+import { exportJWK, generateKeyPair, SignJWT, UnsecuredJWT } from "jose";
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js";
 import { z } from "zod";
@@ -11,6 +11,7 @@ import { z } from "zod";
 const { createApp } = await import("../dist/app.js");
 const { loadConfig } = await import("../dist/config.js");
 const { RulesBrain } = await import("../dist/brain/rules.js");
+const { identityOf } = await import("../dist/identity.js");
 
 let n = 0;
 let failed = 0;
@@ -243,6 +244,17 @@ check("prefixed gateway: bare tool name resolves", pxStandings.reply?.includes("
 check("prefixed gateway: whoami resolves", (await pxChat("whoami")).reply?.includes("alice@example.com"));
 check("prefixed gateway: tool panel can call the full name", (await json(await px.request("/api/tool", { method: "POST", csrf: pxMe.csrf, body: { tool: "formula1-mcp_whoami", args: {} } }))).ok === true);
 check("prefixed gateway: unknown tool still refused", (await px.request("/api/tool", { method: "POST", csrf: pxMe.csrf, body: { tool: "nope", args: {} } })).status === 404);
+
+// ---------- identity shown in the UI (decoded from the token the agent holds) -------------------------
+const idTok = new UnsecuredJWT({ sub: "alice@example.com", uid: "00uTEST", cid: "wlpAGENT", scp: ["openid", "offline_access"], exp: 1999999999 }).encode();
+const idOk = identityOf(idTok, "wlpAGENT");
+check("identity: user and agent come from the token", idOk?.user === "alice@example.com" && idOk?.agent === "wlpAGENT" && idOk?.userId === "00uTEST");
+check("identity: scopes and expiry are read", idOk?.scopes.join() === "openid,offline_access" && idOk?.expiresAt === 1999999999);
+check("identity: matches the registered client", idOk?.agentMatchesConfigured === true && identityOf(idTok, "wlpOTHER")?.agentMatchesConfigured === false);
+check("identity: opaque or missing token gives null", identityOf("not-a-jwt", "x") === null && identityOf(undefined, "x") === null);
+check("identity: never contains the token", !JSON.stringify(idOk).includes(idTok));
+check("config: agent display name defaults and can be set", loadConfig(baseEnv).agentName === "Formula 1 Agent" && loadConfig({ ...baseEnv, AGENT_NAME: "Demo Agent" }).agentName === "Demo Agent");
+check("identity: /api/me has identity key and no token", "identity" in (await json(await a.request("/api/me"))) && !JSON.stringify(await json(await a.request("/api/me"))).includes(ACCESS_TOKEN));
 
 // ---------- rules planner ---------------------------------------------------------------------
 const rules = new RulesBrain();

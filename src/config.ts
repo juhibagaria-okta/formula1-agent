@@ -7,6 +7,8 @@ export interface Config {
   /** Issuer of the gateway's custom authorization server (users log in here). */
   issuer: string;
   clientId: string;
+  /** Display name of the registered agent, shown next to its client id in the UI. */
+  agentName: string;
   clientSecret: string;
   redirectUri: string;
   scopes: string;
@@ -51,6 +53,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     gatewayUrl,
     issuer: issuer.replace(/\/$/, ""),
     clientId,
+    agentName: env.AGENT_NAME?.trim() || "Formula 1 Agent",
     clientSecret,
     redirectUri,
     scopes: env.AUTH_SCOPES?.trim() || "openid profile",
