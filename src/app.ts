@@ -95,7 +95,14 @@ export function createApp(cfg: Config, brainOverride?: Brain) {
     return { ok, text: formatText(text), trace, consentUrl: consentUrl(text) };
   }
 
-  const findTool = (tools: ToolInfo[], name: string) => tools.find((t) => t.name === name);
+  // The gateway lists tools as "<mcp-server>_<tool>" (for example "formula1-mcp_get_standings").
+  // Accept an exact name first, then a bare tool name that matches exactly one gateway tool.
+  const findTool = (tools: ToolInfo[], name: string) => {
+    const exact = tools.find((t) => t.name === name);
+    if (exact) return exact;
+    const suffixed = tools.filter((t) => t.name.endsWith(`_${name}`));
+    return suffixed.length === 1 ? suffixed[0] : undefined;
+  };
 
   // ---- pages and session -----------------------------------------------------------------
 

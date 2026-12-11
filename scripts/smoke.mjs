@@ -218,6 +218,32 @@ const lChat = await json(await l.request("/api/chat", { method: "POST", csrf: lM
 check("llm brain selected when key set", lMe.brain === "llm");
 check("llm failure falls back to rules planner", lChat.reply?.includes("ferrari") && lChat.trace?.[0]?.tool === "get_standings", JSON.stringify(lChat));
 
+// ---------- gateway lists tools with a "<server>_" prefix ---------------------------------------------
+const pfxApp = express();
+pfxApp.use(express.json());
+pfxApp.post("/mcp", async (req, res) => {
+  const server = new McpServer({ name: "fake-prefixed-gateway", version: "1.0.0" });
+  const text = (t) => ({ content: [{ type: "text", text: t }] });
+  server.registerTool("formula1-mcp_get_standings", { description: "Standings." }, async () => text(JSON.stringify({ teams: [{ teamId: "ferrari", points: 70 }] })));
+  server.registerTool("formula1-mcp_whoami", { description: "Who am I." }, async () => text(JSON.stringify({ sub: "alice@example.com" })));
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
+  res.on("close", () => { void transport.close(); void server.close(); });
+  await server.connect(transport);
+  await transport.handleRequest(req, res, req.body);
+});
+const pfxGwPort = await freePort();
+const pfxGwServer = await listen(pfxApp, pfxGwPort);
+const pfxAgentPort = await freePort();
+const pfxAgentServer = await listen(createApp(loadConfig({ GATEWAY_URL: `http://127.0.0.1:${pfxGwPort}/mcp`, DEV_NO_AUTH: "true" })), pfxAgentPort);
+const px = client(`http://127.0.0.1:${pfxAgentPort}`);
+const pxMe = await json(await px.request("/api/me"));
+const pxChat = async (message) => json(await px.request("/api/chat", { method: "POST", csrf: pxMe.csrf, body: { message } }));
+const pxStandings = await pxChat("standings");
+check("prefixed gateway: bare tool name resolves", pxStandings.reply?.includes("ferrari") && pxStandings.trace?.[0]?.tool === "formula1-mcp_get_standings", JSON.stringify(pxStandings));
+check("prefixed gateway: whoami resolves", (await pxChat("whoami")).reply?.includes("alice@example.com"));
+check("prefixed gateway: tool panel can call the full name", (await json(await px.request("/api/tool", { method: "POST", csrf: pxMe.csrf, body: { tool: "formula1-mcp_whoami", args: {} } }))).ok === true);
+check("prefixed gateway: unknown tool still refused", (await px.request("/api/tool", { method: "POST", csrf: pxMe.csrf, body: { tool: "nope", args: {} } })).status === 404);
+
 // ---------- rules planner ---------------------------------------------------------------------
 const rules = new RulesBrain();
 const plan = async (m) => JSON.stringify(await rules.plan(m, []));
@@ -239,5 +265,5 @@ await expectPlan("who am i", "whoami", {});
 check("rules: missing argument asks a question", JSON.parse(await plan("parts")).kind === "text");
 
 console.log(`\n${n - failed}/${n} checks passed`);
-for (const s of [agentServer, devServer, llmServer, gwServer, oktaServer]) s.close();
+for (const s of [agentServer, devServer, llmServer, pfxAgentServer, pfxGwServer, gwServer, oktaServer]) s.close();
 process.exit(failed ? 1 : 0);
