@@ -12,6 +12,7 @@ const { createApp } = await import("../dist/app.js");
 const { loadConfig } = await import("../dist/config.js");
 const { RulesBrain } = await import("../dist/brain/rules.js");
 const { identityOf, gatewayViewOf } = await import("../dist/identity.js");
+const { redact, redactHeaders, redactBody } = await import("../dist/debug-http.js");
 
 let n = 0;
 let failed = 0;
@@ -34,6 +35,8 @@ const listen = (app, port) => new Promise((r) => { const s = http.createServer(a
 const CLIENT_ID = "agent-client-id";
 const CLIENT_SECRET = "agent-client-secret"; // test value only
 const ACCESS_TOKEN = "test-access-token";
+const LOGS_TOKEN = "test-logs-token";
+const logsFake = { status: 200, calls: 0 };
 const { publicKey, privateKey } = await generateKeyPair("RS256");
 const jwk = { ...(await exportJWK(publicKey)), kid: "k1", alg: "RS256", use: "sig" };
 const oktaPort = await freePort();
@@ -48,7 +51,7 @@ okta.get("/authorize", (q, r) => {
   const p = q.query;
   if (p.response_type !== "code" || p.client_id !== CLIENT_ID || p.code_challenge_method !== "S256" || !p.state || !p.nonce) return r.status(400).send("bad authorize request");
   const code = crypto.randomBytes(8).toString("hex");
-  codes.set(code, { challenge: p.code_challenge, nonce: p.nonce, redirect: p.redirect_uri });
+  codes.set(code, { challenge: p.code_challenge, nonce: p.nonce, redirect: p.redirect_uri, scope: p.scope ?? "" });
   r.redirect(`${p.redirect_uri}?code=${code}&state=${encodeURIComponent(p.state)}`);
 });
 okta.post("/token", async (q, r) => {
@@ -60,7 +63,17 @@ okta.post("/token", async (q, r) => {
   codes.delete(q.body.code);
   const id_token = await new SignJWT({ name: "Alice Test", email: "alice@example.com", nonce: entry.nonce })
     .setProtectedHeader({ alg: "RS256", kid: "k1" }).setIssuer(oktaBase).setAudience(CLIENT_ID).setSubject("alice@example.com").setExpirationTime("5m").sign(privateKey);
-  r.json({ access_token: ACCESS_TOKEN, token_type: "Bearer", expires_in: 3600, id_token });
+  r.json({ access_token: entry.scope.includes("okta.logs.read") ? LOGS_TOKEN : ACCESS_TOKEN, token_type: "Bearer", expires_in: 3600, id_token });
+});
+okta.get("/api/v1/logs", (q, r) => {
+  logsFake.calls++;
+  if (q.headers.authorization !== `Bearer ${LOGS_TOKEN}`) return r.status(401).json({ errorCode: "E0000011" });
+  if (logsFake.status !== 200) return r.status(logsFake.status).json({ errorCode: "E0000006" });
+  r.json([
+    { uuid: "ev-1", published: "2026-12-13T10:00:00.000Z", eventType: "app.oauth2.as.token.grant.id_jag", displayMessage: "ID-JAG issued", actor: { id: "wlpGATEWAY", type: "PublicClientApp", alternateId: "unknown" }, outcome: { result: "SUCCESS" },
+      target: [{ type: "User", alternateId: "alice@example.com", id: "00uALICE" }], debugContext: { debugData: { grantType: "urn:ietf:params:oauth:grant-type:token-exchange", requestedTokenType: "id-jag", clientSecret: "x", access_token: "RAW-LOG-TOKEN" } } },
+    { uuid: "ev-2", published: "2026-12-13T10:00:01.000Z", eventType: "user.session.start", displayMessage: "Someone else", actor: { alternateId: "bob@example.com" }, outcome: { result: "SUCCESS" } },
+  ]);
 });
 const oktaServer = await listen(okta, oktaPort);
 
@@ -160,9 +173,68 @@ check("whoami shows user and acting agent", who.reply.includes("alice@example.co
 check("gibberish gets help text", (await chat("blorp")).reply.includes("Try one of these"));
 check("empty message gets help text", (await chat("   ")).reply.includes("Try one of these"));
 
+// ---------- XAA inspector traces ----------------------------------------------------------------------
+const tr = await json(await a.request("/api/traces"));
+const ev = tr.events ?? [];
+const tokenEv = ev.find((e) => e.grant === "authorization_code");
+check("traces: login token exchange captured with latency and fresh label", tokenEv?.status === 200 && typeof tokenEv.latencyMs === "number" && tokenEv.cache === "fresh", JSON.stringify(tokenEv));
+check("traces: id_token decoded to claims", tokenEv?.jwts?.some((j) => j.label === "id_token" && j.claims.sub === "alice@example.com" && j.claims.aud === CLIENT_ID && j.header.alg === "RS256"), JSON.stringify(tokenEv?.jwts));
+const traceDump = JSON.stringify(ev);
+check("traces: secrets, codes and raw tokens never stored", !/agent-client-secret|code_verifier":"[^<]|test-access-token/.test(traceDump) && !traceDump.includes(Buffer.from(`${CLIENT_ID}:${CLIENT_SECRET}`).toString("base64")), traceDump.slice(0, 400));
+check("traces: grant type stays visible", tokenEv?.request?.body.includes("authorization_code"));
+check("traces: gateway MCP calls labelled and marked as token reuse", ev.some((e) => e.hop === "mcp-gateway" && e.label.startsWith("tools/call get_standings") && e.cache === "hit"));
+check("traces: gateway-side exchange hops shown as synthetic", ev.some((e) => e.grant === "token-exchange" && e.synthetic) && ev.some((e) => e.grant === "jwt-bearer" && e.synthetic));
+check("chat response carries traces", Array.isArray(standings.traces) && standings.traces.some((e) => e.hop === "mcp-gateway"), JSON.stringify(standings.traces?.length));
+check("traces: gateway still got the unchanged Bearer token", gw.authHeaders.every((h) => h === `Bearer ${ACCESS_TOKEN}`));
+
 // consent link handling
 const consentRes = await a.request("/api/chat", { method: "POST", csrf, body: { message: "whoami" } });
 check("chat endpoint returns JSON", (consentRes.headers.get("content-type") ?? "").includes("json"));
+
+// clear token cache
+check("clear cache needs CSRF", (await a.request("/api/tokens/clear", { method: "POST", body: {} })).status === 403);
+const cleared = await json(await a.request("/api/tokens/clear", { method: "POST", csrf, body: {} }));
+check("clear cache drops token and asks for login", cleared.ok === true && cleared.relogin === "/login" && (await a.request("/api/tools")).status === 401);
+await login(a);
+const me2 = await json(await a.request("/api/me"));
+check("fresh login after clear runs a new code exchange and keeps the trace", me2.authenticated === true && (await json(await a.request("/api/traces"))).events.filter((e) => e.grant === "authorization_code").length === 2);
+const csrfA = me2.csrf;
+const forced = await json(await a.request("/api/chat", { method: "POST", csrf: csrfA, body: { message: "standings", forceFresh: true } }));
+check("chat forceFresh clears token instead of calling the gateway", forced.relogin === true && (await a.request("/api/tools")).status === 401);
+await login(a);
+
+// ---------- Okta System Log (optional second sign-in) ----------------------------------------------
+const meL0 = await json(await a.request("/api/me"));
+check("system log: offered but not connected", meL0.systemLog?.available === true && meL0.systemLog?.connected === false, JSON.stringify(meL0.systemLog));
+check("system log: reading before connecting -> 409", (await a.request("/api/system-log")).status === 409);
+check("system log: needs gateway login first", (await client(agentBase).request("/logs/login")).status === 401);
+const lg1 = await a.request("/logs/login");
+const lgAuthUrl = new URL(lg1.headers.get("location"));
+check("system log: asks the org for okta.logs.read", lgAuthUrl.origin === oktaBase && lgAuthUrl.searchParams.get("scope") === "openid okta.logs.read" && lgAuthUrl.searchParams.get("code_challenge_method") === "S256", lgAuthUrl.toString());
+const lg2 = await a.request(lgAuthUrl.toString());
+const lg3 = await a.request(lg2.headers.get("location"));
+check("system log: sign-in returns to /chat", lg3.status === 302 && lg3.headers.get("location") === "/chat", `${lg3.status} ${lg3.headers.get("location")}`);
+const meL1 = await json(await a.request("/api/me"));
+check("system log: connected and gateway session untouched", meL1.systemLog?.connected === true && meL1.authenticated === true && !JSON.stringify(meL1).includes(LOGS_TOKEN));
+const slog = await json(await a.request("/api/system-log"));
+check("system log: only events about this user are kept", slog.matched === 1 && slog.added === 1, JSON.stringify({ m: slog.matched, a: slog.added }));
+const slEv = slog.events.find((e) => e.hop === "okta-log");
+check("system log: shown as an okta-log trace event", slEv?.grant === "app.oauth2.as.token.grant.id_jag" && slEv.label === "ID-JAG issued" && slEv.note.includes("2026-12-13T10:00:00") && slEv.note.includes("SUCCESS"), JSON.stringify(slEv));
+check("system log: debugData is shown as a claims table", slEv?.jwts?.[0]?.claims?.grantType?.includes("token-exchange"));
+const slDump = JSON.stringify(await json(await a.request("/api/traces")));
+check("system log: secrets and the log token never reach the browser", !slDump.includes(LOGS_TOKEN) && !slDump.includes("RAW-LOG-TOKEN") && !JSON.stringify(slog).includes(LOGS_TOKEN), slDump.slice(0, 300));
+const slog2 = await json(await a.request("/api/system-log"));
+check("system log: refresh does not repeat events", slog2.added === 0 && slog2.matched === 1 && !slog2.events.some((e) => e.hop === "okta-log"));
+logsFake.status = 403;
+const slForbid = await a.request("/api/system-log");
+check("system log: missing admin role gives a clear 403", slForbid.status === 403 && /admin role/.test((await json(slForbid)).message ?? ""));
+logsFake.status = 200;
+
+const { stageOf } = await import("../dist/systemLog.js");
+check("system log stages: sign-in and policy events go to Okta IdP", stageOf({ eventType: "user.session.context.change" }) === "idp" && stageOf({ eventType: "policy.evaluate_sign_on" }) === "idp");
+check("system log stages: exchange events go to ID-JAG", stageOf({ eventType: "app.oauth2.as.token.grant.id_jag" }) === "idjag" && stageOf({ eventType: "app.oauth2.as.token.grant", debugContext: { debugData: { grantType: "urn:ietf:params:oauth:grant-type:token-exchange" } } }) === "idjag");
+check("system log stages: unrelated events have no stage", stageOf({ eventType: "group.user_membership.add" }) === undefined);
+check("system log: event stage is passed to the browser", slEv?.stage === "idjag", JSON.stringify(slEv?.stage));
 
 // login hardening
 const b = client(agentBase);
@@ -197,6 +269,7 @@ const devPort = await freePort();
 const devServer = await listen(createApp(loadConfig({ GATEWAY_URL: gatewayUrl, DEV_NO_AUTH: "true" })), devPort);
 const d = client(`http://127.0.0.1:${devPort}`);
 const devMe = await json(await d.request("/api/me"));
+check("system log: not offered in dev mode (no Okta)", devMe.systemLog?.available === false);
 check("dev mode skips login", devMe.authenticated === true && devMe.devMode === true);
 const devChat = await json(await d.request("/api/chat", { method: "POST", csrf: devMe.csrf, body: { message: "standings" } }));
 check("dev mode calls gateway without a token", devChat.reply?.includes("ferrari") && gw.authHeaders.every((h) => h === null), JSON.stringify(gw.authHeaders));
@@ -258,6 +331,18 @@ check("whoami view is empty without a token identity", gatewayViewOf(null, "Demo
 check("identity: never contains the token", !JSON.stringify(idOk).includes(idTok));
 check("config: agent display name defaults and can be set", loadConfig(baseEnv).agentName === "Formula 1 Agent" && loadConfig({ ...baseEnv, AGENT_NAME: "Demo Agent" }).agentName === "Demo Agent");
 check("identity: /api/me has identity key and no token", "identity" in (await json(await a.request("/api/me"))) && !JSON.stringify(await json(await a.request("/api/me"))).includes(ACCESS_TOKEN));
+
+// ---------- DEBUG_HTTP redaction ----------------------------------------------------------------------
+const dbgJwt = new UnsecuredJWT({ sub: "alice@example.com", cid: "wlpAGENT" }).encode();
+const dbgForm = redactBody(`grant_type=authorization_code&code=SECRETCODE123&code_verifier=VERIFIER456&client_secret=TOPSECRET789&redirect_uri=http%3A%2F%2Flocalhost%3A3000%2Fcallback`);
+check("debug: form secrets and codes are redacted", !/SECRETCODE123|VERIFIER456|TOPSECRET789/.test(dbgForm) && dbgForm.includes("authorization_code"), dbgForm);
+const dbgJson = redactBody(JSON.stringify({ access_token: dbgJwt, refresh_token: "REFRESH-SECRET", token_type: "Bearer" }));
+check("debug: tokens print as claims, never raw", !dbgJson.includes(dbgJwt) && !dbgJson.includes("REFRESH-SECRET") && dbgJson.includes("wlpAGENT"), dbgJson);
+const dbgHdr = JSON.stringify(redactHeaders(new Headers({ authorization: `Bearer ${dbgJwt}`, cookie: "sid=abc", accept: "application/json" })));
+check("debug: auth header shows claims only, cookies hidden", !dbgHdr.includes(dbgJwt) && dbgHdr.includes("alice@example.com") && !dbgHdr.includes("sid=abc") && dbgHdr.includes("application/json"), dbgHdr);
+check("debug: basic auth is redacted", JSON.stringify(redactHeaders(new Headers({ authorization: "Basic dXNlcjpzZWNyZXQ=" }))).includes("Basic <redacted>"));
+check("debug: SSE data lines are parsed", redactBody('event: message\ndata: {"result":{"ok":true}}\n').includes('"ok": true'));
+check("debug: redact leaves plain values alone", redact({ a: 1, b: "x" }).b === "x");
 
 // ---------- rules planner ---------------------------------------------------------------------
 const rules = new RulesBrain();

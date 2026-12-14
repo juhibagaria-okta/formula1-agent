@@ -4,21 +4,24 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Formula 1 Agent</title>
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Titillium+Web:ital,wght@0,400;0,600;0,700;1,700&display=swap" rel="stylesheet">
 <style>
-  :root { --bg:#0f1115; --panel:#181b21; --line:#2a2f38; --text:#e8eaed; --muted:#9aa3af; --red:#e10600; --papaya:#ff8000; --ok:#3ecf8e; --bad:#ff6b6b; }
+  :root { --bg:#15151e; --panel:#1f1f27; --line:#38383f; --text:#f0f0f0;  --muted:#9aa3af; --red:#e10600; --papaya:#ff8000; --ok:#3ecf8e; --bad:#ff6b6b; }
   * { box-sizing: border-box; }
-  body { margin:0; font:14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
-  header { display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid var(--line); background:var(--panel); }
+  body { margin:0; height:100vh; height:100dvh; display:flex; flex-direction:column; overflow:hidden; font:14px/1.45 system-ui, -apple-system, Segoe UI, sans-serif; background:var(--bg); color:var(--text); }
+  header { flex:none; display:flex; align-items:center; gap:12px; padding:10px 16px; border-bottom:1px solid var(--line); background:var(--panel); }
   header h1 { font-size:16px; margin:0; }
   header .stripe { width:6px; height:22px; background:linear-gradient(var(--red) 50%, var(--papaya) 50%); border-radius:2px; }
   header .meta { color:var(--muted); font-size:12px; margin-left:auto; text-align:right; }
   button { background:#262b34; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; cursor:pointer; font:inherit; }
   button:hover { border-color:#4a5260; }
   button.primary { background:var(--red); border-color:var(--red); }
-  main { display:grid; grid-template-columns: minmax(0,1.3fr) minmax(0,1fr); gap:12px; padding:12px; height:calc(100vh - 53px); }
+  main { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); grid-template-rows:minmax(0,1fr); gap:12px; padding:12px; flex:1; min-height:0; }
   section { background:var(--panel); border:1px solid var(--line); border-radius:8px; display:flex; flex-direction:column; min-height:0; }
   section > h2 { margin:0; padding:10px 12px; font-size:13px; color:var(--muted); border-bottom:1px solid var(--line); text-transform:uppercase; letter-spacing:.04em; }
-  .scroll { overflow:auto; padding:12px; flex:1; }
+  .scroll { overflow:auto; padding:12px; flex:1 1 0; min-height:0; overflow-x:hidden; }
+  section > h2, .chips, .controls, form.send, .flow { flex:none; }
   .msg { margin:0 0 10px; max-width:92%; }
   .msg.user { margin-left:auto; }
   .bubble { padding:8px 10px; border-radius:8px; background:#222731; white-space:pre-wrap; word-break:break-word; font-family: ui-monospace, Menlo, monospace; font-size:12.5px; }
@@ -26,7 +29,62 @@
   .chips { display:flex; flex-wrap:wrap; gap:6px; padding:8px 12px; border-top:1px solid var(--line); }
   form.send { display:flex; gap:8px; padding:12px; border-top:1px solid var(--line); }
   form.send input { flex:1; background:#10131a; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font:inherit; }
-  .right { display:grid; grid-template-rows: 1.2fr 1fr; gap:12px; min-height:0; }
+  .left { display:grid; grid-template-rows: minmax(0,1.5fr) minmax(0,1fr); gap:12px; min-height:0; }
+  .controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:8px 12px; border-top:1px solid var(--line); background:#14171d; font-size:12.5px; }
+  .controls label { display:flex; align-items:center; gap:6px; cursor:pointer; }
+  .inspector { border-color:#33405a; }
+  .inspector > h2 { display:flex; align-items:center; gap:8px; }
+  .inspector > h2 button:first-of-type { margin-left:auto; } .inspector > h2 button { padding:2px 8px; font-size:11px; }
+  .flow { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding:8px 12px; border-bottom:1px solid var(--line); font-size:11.5px; color:var(--muted); }
+  .flow button.pill { padding:2px 9px; border-radius:10px; background:#222731; color:var(--text); font-weight:600; font-size:11.5px; display:inline-flex; align-items:center; gap:6px; }
+  .flow button.pill:hover { border-color:#6a7488; }
+  .flow button.pill.active { border-color:var(--papaya); background:#33261a; }
+  .flow .pill .dot { width:7px; height:7px; border-radius:50%; border:1px dashed #4a5260; }
+  .flow .pill .dot.real { background:var(--ok); border:1px solid var(--ok); }
+  .flow .pill .count { font-weight:400; color:var(--muted); }
+  .flow .arrow { color:var(--muted); }
+  .sec { margin:0 0 6px; font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .steps { display:flex; flex-direction:column; gap:6px; margin-bottom:14px; }
+  .allev > summary { cursor:pointer; color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.04em; margin-bottom:8px; }
+  .allev[open] > summary { color:var(--text); }
+  .steps .total { font-size:11.5px; color:var(--muted); }
+  .step { border:1px solid var(--line); border-radius:6px; background:#14171d; }
+  .step.pending { opacity:.7; } .step.gw { border-style:dashed; }
+  .step > summary { cursor:pointer; padding:6px 8px; display:flex; flex-wrap:wrap; align-items:center; gap:8px; list-style:none; }
+  .step > summary::-webkit-details-marker { display:none; }
+  .step > summary::before { content:"\25B8"; color:var(--muted); }
+  .step[open] > summary::before { content:"\25BE"; }
+  .step .n { font-weight:700; color:var(--papaya); }
+  .step .ttl { font-weight:600; } .step .sub { color:var(--muted); font-size:11.5px; flex:1; min-width:140px; }
+  .step .sbody { padding:2px 10px 10px; font-size:12px; }
+  .step .hint { color:var(--muted); margin:2px 0 8px; }
+  .chip.seen { background:#14402c; color:var(--ok); } .chip.fromlog { background:#14404a; color:#7fd6e6; } .chip.pend { background:#2b2f38; color:var(--muted); }
+  .ev {  border:1px solid var(--line); border-radius:6px; margin-bottom:8px; background:#14171d; }
+  .ev > summary { cursor:pointer; padding:6px 8px; display:flex; flex-wrap:wrap; align-items:center; gap:6px; list-style:none; }
+  .ev > summary::-webkit-details-marker { display:none; }
+  .ev > summary::before { content:"\25B8"; color:var(--muted); }
+  .ev[open] > summary::before { content:"\25BE"; }
+  .ev.synthetic { border-style:dashed; opacity:.92; }
+  .ev .body { padding:4px 10px 10px; font-size:12px; }
+  .chip { font-size:10.5px; padding:1px 7px; border-radius:10px; background:#2b2f38; color:var(--text); white-space:nowrap; }
+  .chip.okta-idp { background:#1f3a5f; } .chip.id-jag { background:#4a3a14; } .chip.mcp-gateway { background:#1d4a3a; } .chip.mcp-server { background:#4a2c4a; } .chip.agent { background:#3a3f4a; } .chip.okta-log { background:#14404a; }
+  .ev.log { border-color:#1f5560; }
+  .chip.grant { background:#2d2548; color:#cdbcff; }
+  .chip.lat { background:#1d2b3a; color:#8fc7ff; }
+  .chip.hit { background:#14402c; color:var(--ok); } .chip.fresh { background:#4a2c12; color:var(--papaya); }
+  .chip.ghost { background:transparent; border:1px dashed #4a5260; color:var(--muted); }
+  .chip.s2 { color:var(--ok); } .chip.s4, .chip.s5, .chip.s0 { color:var(--bad); }
+  .ev .lbl { flex:1; min-width:140px; }
+  .jwt { border:1px solid var(--line); border-radius:6px; margin:8px 0; padding:6px 8px; background:#10131a; }
+  .jwt h4 { margin:0 0 4px; font-size:12px; }
+  table.claims { border-collapse:collapse; width:100%; }
+  table.claims td { padding:1px 6px 1px 0; vertical-align:top; word-break:break-all; font-family:ui-monospace, Menlo, monospace; font-size:11.5px; }
+  table.claims td:first-child { color:var(--muted); width:92px; white-space:nowrap; }
+  table.claims tr.key td:first-child { color:var(--papaya); }
+  table.claims tr.key td:last-child { color:var(--text); }
+  .countdown { color:var(--ok); } .countdown.expired { color:var(--bad); }
+  pre.raw { margin:4px 0; padding:6px; background:#10131a; border:1px solid var(--line); border-radius:4px; max-height:240px; overflow:auto; white-space:pre-wrap; word-break:break-all; font-size:11px; }
+  details.raw > summary { cursor:pointer; color:var(--muted); font-size:11.5px; margin-top:4px; }
   .tool { border:1px solid var(--line); border-radius:6px; padding:8px; margin-bottom:8px; }
   .tool h3 { margin:0 0 2px; font-size:13px; }
   .tool p { margin:0 0 6px; color:var(--muted); font-size:12px; }
@@ -49,36 +107,143 @@
   .identity .ok { color:var(--ok); }
   .identity .warn { color:var(--papaya); }
   a { color:var(--papaya); }
+  /* readability + scrolling polish */
+  .scroll { scrollbar-width:thin; scrollbar-color:#3a4150 transparent; scroll-behavior:smooth; }
+  .scroll::-webkit-scrollbar { width:10px; } .scroll::-webkit-scrollbar-thumb { background:#3a4150; border-radius:6px; border:2px solid var(--panel); }
+  .allev > summary { position:sticky; top:-12px; z-index:2; margin:0 -12px 8px; padding:8px 12px; background:var(--panel); border-bottom:1px solid var(--line); }
+  .ev { margin-bottom:4px; transition:border-color .1s; }
+  .ev:hover { border-color:#4a5260; }
+  .ev[open] { border-left:3px solid var(--papaya); margin-bottom:10px; }
+  .ev > summary { padding:5px 8px; gap:5px; }
+  .ev .lbl { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:600; }
+  .ev .body { padding:2px 10px 8px; font-size:11.5px; color:var(--muted); line-height:1.4; }
+  .ev .body > * { overflow-wrap:anywhere; }
+  .ev .jwt { margin:6px 0; }
+  table.claims td { padding:2px 8px 2px 0; }
+  table.claims td:first-child { width:78px; }
+  table.claims tr:not(.key) td:last-child { color:#aeb6c2; }
+  table.claims tr:hover td { background:#1a1f28; }
+  pre.raw { max-height:180px; }
+
+  /* Formula 1 theme */
+  body { background-color:#0a0a0c;
+    background-image: linear-gradient(135deg,rgba(255,255,255,.025) 25%,transparent 25%,transparent 50%,rgba(255,255,255,.025) 50%,rgba(255,255,255,.025) 75%,transparent 75%);
+    background-size:6px 6px; }
+  header { position:relative; background:linear-gradient(90deg,#1a0305 0%,#141417 45%); border-bottom:2px solid var(--red); padding-bottom:12px; }
+  header h1 { font-style:italic; font-weight:900; text-transform:uppercase; letter-spacing:.08em; font-size:18px;
+    font-family:"Arial Black","Helvetica Neue",Impact,system-ui,sans-serif; }
+  header h1::after { content:" // OKTA AGENT GATEWAY"; color:var(--muted); font-weight:600; font-size:11px; letter-spacing:.18em; margin-left:10px; font-style:normal; }
+  header .stripe { width:8px; height:26px; transform:skewX(-14deg); background:linear-gradient(var(--red) 50%,var(--papaya) 50%); border-radius:0; }
+  main { margin-top:6px; }
+  section { border-radius:4px; border-color:#2c2c33; box-shadow:0 2px 10px rgba(0,0,0,.5); }
+  section > h2 { position:relative; padding-left:18px; color:#e8e8ea; font-style:italic; font-weight:800; letter-spacing:.1em;
+    background:linear-gradient(90deg,rgba(225,6,0,.14),transparent 55%); }
+  section > h2::before { content:""; position:absolute; left:6px; top:9px; bottom:9px; width:4px; background:var(--red); transform:skewX(-14deg); }
+  .inspector { border-color:#4a1214; }
+  .inspector > h2::before { background:var(--papaya); }
+  button { border-radius:3px; text-transform:uppercase; letter-spacing:.06em; font-size:12px; font-weight:700; background:#1f1f24; }
+  button:hover { border-color:var(--red); }
+  button.primary { background:linear-gradient(135deg,#ff1a0f,#b80500); border-color:#ff3b30; font-style:italic; padding:6px 16px;
+    clip-path:polygon(8px 0,100% 0,calc(100% - 8px) 100%,0 100%); border-radius:0; }
+  button.primary:hover { filter:brightness(1.15); }
+  .bubble { background:#1c1c21; border-left:3px solid #3a3a42; border-radius:3px; }
+  .msg.user .bubble { background:#2a0f10; border-left:3px solid var(--red); }
+  form.send input:focus { outline:none; border-color:var(--red); box-shadow:0 0 0 2px rgba(225,6,0,.25); }
+  .flow button.pill { border-radius:3px; text-transform:none; letter-spacing:0; transform:skewX(-8deg); }
+  .flow button.pill.active { border-color:var(--red); background:#2a0f10; }
+  .step .n { color:var(--red); }
+  .ev[open] { border-left-color:var(--red); }
+  .tool { border-left:3px solid var(--red); border-radius:3px; background:#101013; }
+  .badge.write { background:#3a1a05; color:var(--papaya); }
+  .identity { background:#101013; border-bottom:1px solid #3a0d0e; }
+  .countdown { color:#3ecf8e; }
+  a { color:var(--papaya); }
+  .scroll { scrollbar-color:#5a1517 transparent; }
+  .scroll::-webkit-scrollbar-thumb { background:#5a1517; border-color:var(--panel); }
+
+  /* formula1.com branding: #15151e carbon, #e10600 red, #f0f0f0 text, Titillium Web */
+  body { font-family:"Titillium Web", system-ui, -apple-system, Segoe UI, sans-serif; background-color:#15151e; color:#f0f0f0; }
+  header { background:#15151e; border-bottom:3px solid #e10600; }
+  header h1 { font-family:"Titillium Web", system-ui, sans-serif; font-weight:700; font-style:italic; letter-spacing:.06em; }
+  section { background:#1f1f27; border-color:#38383f; }
+  section > h2 { color:#f0f0f0; font-family:"Titillium Web", system-ui, sans-serif; font-weight:700; font-style:normal; }
+  .bubble { background:#26262f; } .msg.user .bubble { background:#2e1416; }
+  .tool { background:#1a1a22; } .step, .ev { background:#1a1a22; } .jwt, pre.raw, form.send input, .field input, .field select { background:#15151e; }
+  .controls, .identity { background:#1a1a22; }
+  button { background:#2a2a33; font-family:inherit; }
+  button.primary { font-family:inherit; }
+  .bubble, pre.raw, table.claims td, .identity code { font-family:ui-monospace, Menlo, monospace; }
+  .msg.user .bubble { font-family:inherit; }
+  header .logo { position:relative; width:84px; height:26px; overflow:hidden; margin-right:2px; flex:none; background:#fff; border-radius:3px; box-shadow:0 0 0 1px rgba(255,255,255,.15); }
+  /* PNG is 148x148; the red mark is at x19-128, y68-95. Scale .69 and offset so it sits centred with margin (hides watermark and wordmark). */
+  header .logo img { position:absolute; width:102px; height:102px; left:-9px; top:-43.5px; display:block; }
+
+  nav.teams { flex:none; display:flex; align-items:center; gap:8px; padding:6px 16px; overflow-x:auto; background:#101016; border-bottom:1px solid #38383f; scrollbar-width:none; }
+  nav.teams::-webkit-scrollbar { display:none; }
+  .team { flex:none; display:inline-flex; align-items:center; justify-content:center; height:26px; min-width:70px; padding:0 12px; border-radius:3px; background:#1f1f27; border:1px solid #38383f; border-left:4px solid var(--c); transform:skewX(-8deg); }
+  .team > * { transform:skewX(8deg); }
+  .team img { height:18px; max-width:84px; object-fit:contain; display:block; }
+  .team b { font-size:11px; font-weight:700; letter-spacing:.08em; text-transform:uppercase; color:#f0f0f0; white-space:nowrap; }
 </style>
 </head>
 <body>
 <header>
-  <div class="stripe"></div>
+  <div class="logo" aria-hidden="true"><img src="/download.png" alt="" onerror="this.parentNode.hidden=true"></div>
   <h1>Formula 1 Agent</h1>
   <div class="meta"><span id="who">Loading…</span><br><span id="info"></span></div>
   <button id="logout">Sign out</button>
 </header>
+<nav class="teams" aria-label="Teams">
+  <span class="team" style="--c:#E80020" title="Ferrari"><img src="/teams/ferrari.png" alt="Ferrari" onload="this.nextElementSibling.hidden=true" onerror="this.remove()"><b>Ferrari</b></span>
+  <span class="team" style="--c:#FF8000" title="McLaren"><img src="/teams/mclaren.png" alt="McLaren" onload="this.nextElementSibling.hidden=true" onerror="this.remove()"><b>McLaren</b></span>
+  <span class="team" style="--c:#27F4D2" title="Mercedes"><img src="/teams/mercedes.png" alt="Mercedes" onload="this.nextElementSibling.hidden=true" onerror="this.remove()"><b>Mercedes</b></span>
+  <span class="team" style="--c:#3671C6" title="Red Bull"><img src="/teams/red-bull.png" alt="Red Bull" onload="this.nextElementSibling.hidden=true" onerror="this.remove()"><b>Red Bull</b></span>
+  <span class="team" style="--c:#229971" title="Aston Martin"><img src="/teams/aston-martin.png" alt="Aston Martin" onload="this.nextElementSibling.hidden=true" onerror="this.remove()"><b>Aston Martin</b></span>
+  <span class="team" style="--c:#FF87BC" title="Alpine"><img src="/teams/alpine.png" alt="Alpine" onload="this.nextElementSibling.hidden=true" onerror="this.remove()"><b>Alpine</b></span>
+  <span class="team" style="--c:#64C4FF" title="Williams"><img src="/teams/williams.png" alt="Williams" onload="this.nextElementSibling.hidden=true" onerror="this.remove()"><b>Williams</b></span>
+  <span class="team" style="--c:#6692FF" title="Racing Bulls"><img src="/teams/racing-bulls.png" alt="Racing Bulls" onload="this.nextElementSibling.hidden=true" onerror="this.remove()"><b>Racing Bulls</b></span>
+  <span class="team" style="--c:#F50537" title="Audi"><img src="/teams/audi.png" alt="Audi" onload="this.nextElementSibling.hidden=true" onerror="this.remove()"><b>Audi</b></span>
+  <span class="team" style="--c:#B6BABD" title="Haas"><img src="/teams/haas.png" alt="Haas" onload="this.nextElementSibling.hidden=true" onerror="this.remove()"><b>Haas</b></span>
+  <span class="team" style="--c:#AAAAAD" title="Cadillac"><img src="/teams/cadillac.png" alt="Cadillac" onload="this.nextElementSibling.hidden=true" onerror="this.remove()"><b>Cadillac</b></span>
+</nav>
 <div class="identity" id="identity" hidden></div>
 <main>
-  <section>
-    <h2>Chat</h2>
-    <div class="scroll" id="log"></div>
-    <div class="chips" id="chips"></div>
-    <form class="send" id="form">
-      <input id="input" autocomplete="off" placeholder="Try: standings, parts ferrari, whoami, help" maxlength="500">
-      <button class="primary" type="submit">Send</button>
-    </form>
-  </section>
-  <div class="right">
+  <div class="left">
+    <section>
+      <h2>Chat</h2>
+      <div class="scroll" id="log"></div>
+      <div class="chips" id="chips"></div>
+      <div class="controls">
+        <label title="Before each prompt, drop the cached token and sign in again so the full flow is traced"><input type="checkbox" id="force"> Force Fresh XAA Exchange</label>
+        <button id="clear" title="Drop the cached gateway access token for this session">Clear Token Cache</button>
+        <span class="note" id="tokinfo"></span>
+      </div>
+      <form class="send" id="form">
+        <input id="input" autocomplete="off" placeholder="Try: standings, parts ferrari, whoami, help" maxlength="500">
+        <button class="primary" type="submit">Send</button>
+      </form>
+    </section>
     <section>
       <h2>Tools available through the gateway</h2>
       <div class="scroll" id="tools"><span class="note">Loading tools…</span></div>
     </section>
-    <section>
-      <h2>Tool-call trace</h2>
-      <div class="scroll" id="trace"><span class="note">No calls yet.</span></div>
-    </section>
   </div>
+  <section class="inspector">
+    <h2>Security &amp; XAA Inspector <button id="syslog" title="Read the gateway-side exchange events from Okta's System Log" hidden>Okta System Log</button> <button id="clearview" title="Hide current events (the server keeps its log)">Clear view</button></h2>
+    <div class="flow" id="flow">
+      <button type="button" class="pill" data-pill="idp">Okta IdP</button><span class="arrow">→</span>
+      <button type="button" class="pill" data-pill="idjag">ID-JAG</button><span class="arrow">→</span>
+      <button type="button" class="pill" data-pill="gateway">MCP Gateway</button><span class="arrow">→</span>
+      <button type="button" class="pill" data-pill="server">MCP Server</button>
+      <span id="flowhint">Click a step to filter the timeline. Green dot: real traffic seen. Hollow dot: only gateway-side placeholders. Dashed rows happen inside the gateway; teal rows come from Okta's System Log.</span></div>
+    <div class="scroll" id="scrollbox">
+      <h3 class="sec">Exchange steps</h3>
+      <div class="steps" id="steps"></div>
+      <details id="allev" class="allev"><summary id="allevsum">All events</summary>
+    <div id="events"><span class="note">No traffic yet. Send a prompt, or sign in again to watch the login exchange.</span></div>
+      </details>
+    </div>
+  </section>
 </main>
 <script>
 (() => {
@@ -111,23 +276,189 @@
     return wrap;
   }
 
-  function addTrace(entries) {
-    const box = $("trace");
-    if (box.querySelector(".note")) box.textContent = "";
-    for (const t of entries || []) {
-      const row = el("div", { className: "trace-item" },
-        el("span", { className: t.ok ? "ok" : "bad", textContent: t.ok ? "OK " : "ERROR " }),
-        el("strong", { textContent: t.tool }),
-        el("span", { className: "note", textContent: `  ${t.ms} ms` }),
-        el("br"),
-        t.actor ? el("span", { className: "note", textContent: `actor: ${t.actor.displayName} (${t.actor.id}) | subject: ${t.subject ? t.subject.alternateId : "unknown"}` }) : "",
-        t.actor ? el("br") : "",
-        el("code", { textContent: JSON.stringify(t.args) }),
-        el("br"),
-        el("span", { className: "note", textContent: t.summary }));
-      box.prepend(row);
+  // ---- XAA inspector ----------------------------------------------------------------------
+  const seen = new Set();
+  const KEY_CLAIMS = ["iss", "sub", "aud", "client_id", "cid", "scope", "scp", "exp", "iat", "typ", "act", "uid"];
+  const fmtTime = (n) => new Date(n * 1000).toLocaleString();
+  const fmtLeft = (secs) => {
+    if (secs <= 0) return "expired";
+    const m = Math.floor(secs / 60), r = secs % 60;
+    return `expires in ${m}m ${String(r).padStart(2, "0")}s`;
+  };
+  const show = (v) => (typeof v === "string" ? v : JSON.stringify(v));
+
+  function claimsTable(jwt) {
+    const claims = Object.assign({}, jwt.claims);
+    if (jwt.header && jwt.header.typ && claims.typ === undefined) claims.typ = jwt.header.typ;
+    const tbody = el("tbody");
+    const keys = [...KEY_CLAIMS.filter((k) => claims[k] !== undefined), ...Object.keys(claims).filter((k) => !KEY_CLAIMS.includes(k))];
+    for (const k of keys) {
+      const v = claims[k];
+      const cell = el("td", { textContent: show(v) });
+      if ((k === "exp") && typeof v === "number") {
+        cell.textContent = `${fmtTime(v)} `;
+        const cd = el("span", { className: "countdown" });
+        cd.dataset.exp = String(v);
+        cell.append(cd);
+      } else if (k === "iat" && typeof v === "number") cell.textContent = fmtTime(v);
+      tbody.append(el("tr", { className: KEY_CLAIMS.includes(k) ? "key" : "" }, el("td", { textContent: k }), cell));
+    }
+    return el("table", { className: "claims" }, tbody);
+  }
+
+  function jwtBox(jwt) {
+    const dir = jwt.direction === "hint" ? "hint, not a captured token" : jwt.direction;
+    const box = el("div", { className: "jwt" }, el("h4", { textContent: `JWT: ${jwt.label} (${dir})` }));
+    if (jwt.header && Object.keys(jwt.header).length) box.append(el("div", { className: "note", textContent: `header: ${JSON.stringify(jwt.header)}` }));
+    box.append(claimsTable(jwt));
+    return box;
+  }
+
+  const rawBlock = (title, part) => {
+    if (!part) return "";
+    const text = `${Object.entries(part.headers || {}).map(([k, v]) => `${k}: ${v}`).join("\n")}\n\n${part.body || ""}`.trim();
+    return el("details", { className: "raw" }, el("summary", { textContent: title }), el("pre", { className: "raw", textContent: text || "(empty)" }));
+  };
+
+  function eventNode(e) {
+    const sum = el("summary", {},
+      el("span", { className: `chip ${e.hop}`, textContent: ({ "okta-idp": "Okta IdP", "id-jag": "ID-JAG", "mcp-gateway": "MCP Gateway", "mcp-server": "MCP Server", agent: "Agent", "okta-log": "System Log" })[e.hop] || e.hop }),
+      el("span", { className: "chip grant", textContent: e.grant }),
+      el("span", { className: "lbl", textContent: e.label }));
+    if (e.status !== undefined) sum.append(el("span", { className: `chip s${String(e.status)[0]}`, textContent: e.status === 0 ? "ERR" : String(e.status) }));
+    if (e.latencyMs !== undefined) sum.append(el("span", { className: "chip lat", textContent: `${e.latencyMs} ms` }));
+    if (e.cache !== "n/a") sum.append(el("span", { className: `chip ${e.cache}`, textContent: e.cache === "hit" ? "cache hit" : "fresh exchange" }));
+    if (e.synthetic) sum.append(el("span", { className: "chip ghost", textContent: "server-side" }));
+    const body = el("div", { className: "body" });
+    if (e.method) body.append(el("div", { className: "note", textContent: `${e.method} ${e.url}  \u00b7 ${e.ts}` }));
+    if (e.note) body.append(el("div", { className: "note", textContent: e.note }));
+    for (const j of e.jwts || []) body.append(jwtBox(j));
+    body.append(rawBlock("Raw request", e.request), rawBlock("Raw response", e.response));
+    const node = el("details", { className: `ev${e.synthetic ? " synthetic" : ""}${e.hop === "okta-log" ? " log" : ""}` }, sum, body);
+    if ((e.jwts || []).length && !e.synthetic) node.open = true;
+    return node;
+  }
+
+  // ---- flow strip: clickable steps that filter the timeline ----------------------------------------
+  const PILL_OF = { "okta-idp": "idp", "id-jag": "idjag", "mcp-gateway": "gateway", "mcp-server": "server" };
+  const pillOf = (e) => (e.hop === "okta-log" ? e.stage : PILL_OF[e.hop]);
+  const PILL_NAME = { idp: "Okta IdP", idjag: "ID-JAG", gateway: "MCP Gateway", server: "MCP Server" };
+  let activePill = null;
+  let cleared = false; // Clear view hides events; selecting a step still shows its events
+
+  function refreshPills() {
+    const nodes = [...$("events").querySelectorAll(".ev")];
+    for (const b of document.querySelectorAll("#flow .pill")) {
+      const id = b.dataset.pill;
+      const mine = nodes.filter((n) => n.dataset.pill === id);
+      const real = mine.filter((n) => n.dataset.real === "1").length;
+      b.textContent = "";
+      b.append(el("span", { className: `dot${real ? " real" : ""}` }), PILL_NAME[id]);
+      if (mine.length) b.append(el("span", { className: "count", textContent: `${mine.length}` }));
+      b.classList.toggle("active", activePill === id);
+      b.title = mine.length ? `${mine.length} event(s), ${real} real. Click to ${activePill === id ? "show all" : "filter"}.` : "No events yet";
+    }
+    for (const n of nodes) n.hidden = activePill ? n.dataset.pill !== activePill : n.dataset.cleared === "1";
+    const shown = nodes.filter((n) => !n.hidden).length;
+    const total = nodes.length;
+    $("allevsum").textContent = total ? `All events (${shown} of ${total} shown)` : "All events";
+    if (activePill) $("allev").open = true;
+    $("flowhint").textContent = activePill
+      ? `Showing ${shown} ${PILL_NAME[activePill]} event(s). Click it again to show everything.`
+      : cleared ? "Older events are hidden. Click a step to see its events, or Show all."
+      : "Click a step to filter the timeline. Green dot: real traffic seen. Hollow dot: only gateway-side placeholders. Dashed rows happen inside the gateway; teal rows come from Okta's System Log.";
+  }
+  $("flow").addEventListener("click", (ev) => {
+    const b = ev.target.closest("button.pill");
+    if (!b) return;
+    activePill = activePill === b.dataset.pill ? null : b.dataset.pill;
+    refreshPills();
+  });
+
+  // ---- step cards (1 to 4): the exchange as the agent can know it ------------------------------------
+  const allEvents = [];
+  const openSteps = new Set();
+  const isIdJag = (e) => /id[_-]?jag/i.test(`${e.grant} ${e.label}`);
+  const last = (arr) => arr[arr.length - 1];
+
+  function stepDefs() {
+    const ev = allEvents;
+    const t1 = last(ev.filter((e) => e.hop === "okta-idp" && e.grant === "authorization_code" && /^User login/.test(e.label)));
+    const logJag = ev.filter((e) => e.hop === "okta-log" && e.stage === "idjag");
+    const t2Log = logJag.filter(isIdJag);
+    const t3Log = logJag.filter((e) => !isIdJag(e));
+    const t2Ghost = last(ev.filter((e) => e.synthetic && e.grant === "token-exchange"));
+    const t3Ghost = last(ev.filter((e) => e.synthetic && e.grant === "jwt-bearer"));
+    const downstream = last(ev.filter((e) => e.synthetic && e.hop === "mcp-server" && (e.jwts || []).length));
+    const t4 = last(ev.filter((e) => e.hop === "mcp-gateway" && /^tools\/call/.test(e.label)));
+    return [
+      { n: 1, title: "ID & Access Tokens", sub: "User \u2192 Okta (OIDC authorization code + PKCE)", hint: "You sign in at Okta. The agent trades the code for an access token (what it sends to the gateway) and an ID token. Both are decoded here.", events: t1 ? [t1] : [], kind: "seen" },
+      { n: 2, title: "Get ID-JAG", sub: "Gateway \u2192 Okta (RFC 8693 token exchange)", hint: "The gateway trades your access token for an ID-JAG that names the user, the agent and the target MCP server. It happens inside the gateway, so this agent never holds it. Shown only if Okta's System Log records it.", events: t2Log.length ? t2Log : t2Ghost ? [t2Ghost] : [], kind: t2Log.length ? "fromlog" : "gw" },
+      { n: 3, title: "Resource Access Token", sub: "Gateway \u2192 MCP server's authorization server (RFC 7523 jwt-bearer)", hint: "The gateway redeems the ID-JAG for an access token scoped to the F1 MCP server. The identity that server reports for it (from whoami) is shown as a hint.", events: [...t3Log, ...(t3Ghost && !t3Log.length ? [t3Ghost] : []), ...(downstream ? [downstream] : [])], kind: t3Log.length ? "fromlog" : "gw" },
+      { n: 4, title: "Agent Action", sub: "Agent \u2192 Gateway \u2192 MCP server", hint: "The agent calls the tool through the gateway with your access token. The round trip includes the two exchanges above.", events: t4 ? [t4] : [], kind: "seen" },
+    ];
+  }
+
+  function renderSteps() {
+    const host = $("steps");
+    if (!host) return;
+    host.textContent = "";
+    const defs = stepDefs();
+    const t4 = defs[3].events[0];
+    host.append(el("div", { className: "total", textContent: t4 && t4.latencyMs !== undefined
+      ? `Last tool call round trip through the gateway: ${t4.latencyMs} ms (includes the gateway's exchanges, which are not visible individually).`
+      : "Send a prompt to see the exchange. Steps 2 and 3 happen inside the gateway." }));
+    for (const d of defs) {
+      const has = d.events.length > 0;
+      const real = d.events.some((e) => !e.synthetic);
+      const chip = !has ? ["pend", "not yet"] : real ? (d.kind === "fromlog" ? ["fromlog", "from System Log"] : ["seen", "seen by agent"]) : ["ghost", "gateway-side"];
+      const first = d.events[0];
+      const sum = el("summary", {}, el("span", { className: "n", textContent: String(d.n) }), el("span", { className: "ttl", textContent: d.title }),
+        el("span", { className: "sub", textContent: d.sub }),
+        el("span", { className: `chip ${chip[0]}`, textContent: chip[1] }));
+      if (first && first.status !== undefined && !first.synthetic) sum.append(el("span", { className: `chip s${String(first.status)[0]}`, textContent: String(first.status) }));
+      if (first && first.latencyMs !== undefined && !first.synthetic) sum.append(el("span", { className: "chip lat", textContent: `${first.latencyMs} ms` }));
+      const body = el("div", { className: "sbody" }, el("div", { className: "hint", textContent: d.hint }));
+      if (!has) body.append(el("div", { className: "note", textContent: "Nothing recorded yet." }));
+      for (const e of d.events) {
+        const node = eventNode(e);
+        if (e.hop !== "okta-log" && !e.synthetic && (e.jwts || []).length) node.open = true;
+        body.append(node);
+      }
+      const card = el("details", { className: `step${has ? "" : " pending"}${has && !real ? " gw" : ""}` }, sum, body);
+      card.dataset.n = String(d.n);
+      card.open = openSteps.has(d.n);
+      card.addEventListener("toggle", () => { if (card.open) openSteps.add(d.n); else openSteps.delete(d.n); });
+      host.append(card);
     }
   }
+
+  function addTraces(events) {
+    const box = $("events");
+    for (const e of (events || []).sort((x, y) => x.id - y.id)) {
+      if (seen.has(e.id)) continue;
+      seen.add(e.id);
+      if (box.querySelector(".note") && box.children.length === 1 && box.firstChild.tagName === "SPAN") box.textContent = "";
+      allEvents.push(e);
+      const node = eventNode(e);
+      if (pillOf(e)) node.dataset.pill = pillOf(e);
+      node.dataset.real = e.synthetic || e.hop === "agent" ? "0" : "1";
+      box.append(node);
+    }
+    refreshPills();
+    renderSteps();
+    tick();
+  }
+
+  function tick() {
+    const now = Math.floor(Date.now() / 1000);
+    for (const n of document.querySelectorAll(".countdown")) {
+      const left = Number(n.dataset.exp) - now;
+      n.textContent = `(${fmtLeft(left)})`;
+      n.classList.toggle("expired", left <= 0);
+    }
+  }
+  setInterval(tick, 1000);
 
   function consentLink(url) {
     if (!url || !/^https?:\/\//i.test(url)) return null;
@@ -151,17 +482,33 @@
     try {
       const out = await api("/api/tool", { tool, args, confirm: confirmed === true });
       addMsg("bot", out.reply, consentLink(out.consentUrl));
-      addTrace(out.trace);
+      addTraces(out.traces);
+      if (logsConnected) setTimeout(loadSyslog, 6000); // System Log lags a few seconds
     } catch (e) { addMsg("bot", `Error: ${e.message}`); }
   }
 
-  async function send(text) {
+  let devMode = false;
+  async function freshLogin(pendingText) {
+    // Drop the cached token, remember the prompt, and sign in again so the whole exchange is traced.
+    if (pendingText) sessionStorage.setItem("pendingPrompt", pendingText);
+    const out = await api("/api/tokens/clear", {});
+    if (out.relogin) location.href = out.relogin;
+    return out;
+  }
+
+  async function send(text, skipForce) {
     if (!text.trim()) return;
     addMsg("user", text);
     try {
+      if (!skipForce && $("force").checked && !devMode) {
+        addMsg("bot", "Force Fresh XAA Exchange: token cache cleared, signing in again\u2026");
+        await freshLogin(text);
+        return;
+      }
       const out = await api("/api/chat", { message: text });
       addMsg("bot", out.reply, out.pendingConfirmation ? confirmBar(out.pendingConfirmation) : consentLink(out.consentUrl));
-      addTrace(out.trace);
+      addTraces(out.traces);
+      if (logsConnected) setTimeout(loadSyslog, 6000); // System Log lags a few seconds
     } catch (e) { addMsg("bot", `Error: ${e.message}`); }
   }
 
@@ -236,6 +583,12 @@
     const me = await api("/api/me");
     if (!me.authenticated) { location.href = "/login"; return; }
     csrf = me.csrf;
+    devMode = me.devMode === true;
+    if (me.tokenExpiresAt) {
+      const cd = el("span", { className: "countdown" });
+      cd.dataset.exp = String(me.tokenExpiresAt);
+      $("tokinfo").append("Session access token ", cd);
+    }
     const u = me.user || {};
     $("who").textContent = u.name || u.email || u.sub || "Signed in";
     $("info").textContent = `gateway: ${me.gatewayHost || "n/a"} | brain: ${me.brain}${me.devMode ? " | DEV MODE (no Okta)" : ""}`;
@@ -246,8 +599,54 @@
       $("chips").append(b);
     }
     addMsg("bot", "Hi! I answer Formula 1 questions using only the tools the Okta Agent Gateway lets me see.\nType help for examples.");
+    $("force").checked = localStorage.getItem("forceFresh") === "1";
+    setupSyslog(me.systemLog);
     loadTools();
+    try { addTraces((await api("/api/traces")).events); } catch { /* inspector is best effort */ }
+    const pending = sessionStorage.getItem("pendingPrompt");
+    if (pending) { sessionStorage.removeItem("pendingPrompt"); send(pending, true); }
   }
+
+  $("force").addEventListener("change", () => localStorage.setItem("forceFresh", $("force").checked ? "1" : "0"));
+  $("clear").onclick = async () => {
+    try {
+      const out = await freshLogin();
+      if (!out.relogin) addMsg("bot", "Token cache cleared (dev mode: no token was cached).");
+      else return;
+      const ev = await api("/api/traces");
+      addTraces(ev.events);
+    } catch (e) { addMsg("bot", `Error: ${e.message}`); }
+  };
+  // ---- Okta System Log (optional second sign-in) -------------------------------------------------
+  let logsConnected = false;
+  function setupSyslog(info) {
+    const b = $("syslog");
+    if (!info || !info.available) return;
+    logsConnected = !!info.connected;
+    b.hidden = false;
+    b.textContent = logsConnected ? "Refresh System Log" : "Connect Okta System Log";
+  }
+  async function loadSyslog() {
+    if (!logsConnected) { location.href = "/logs/login"; return; }
+    const b = $("syslog");
+    b.disabled = true;
+    try {
+      const out = await api("/api/system-log");
+      addTraces(out.events);
+      if (!out.matched) addTraces([{ id: `log-none-${Date.now()}`, ts: new Date().toISOString(), hop: "agent", grant: "system-log", label: "No matching System Log events yet", cache: "n/a", note: "Okta logs can lag by several seconds. Send a prompt, wait a moment, then refresh.", jwts: [] }]);
+    } catch (e) {
+      if (e.data && e.data.error === "logs_not_connected") { logsConnected = false; setupSyslog({ available: true, connected: false }); }
+      addTraces([{ id: `log-err-${Date.now()}`, ts: new Date().toISOString(), hop: "agent", grant: "system-log", label: `System Log: ${e.message}`, cache: "n/a", jwts: [] }]);
+    } finally { b.disabled = false; }
+  }
+  $("syslog").onclick = loadSyslog;
+  $("clearview").onclick = () => {
+    cleared = !cleared;
+    for (const n of $("events").querySelectorAll(".ev")) { if (cleared) n.dataset.cleared = "1"; else delete n.dataset.cleared; }
+    $("clearview").textContent = cleared ? "Show all" : "Clear view";
+    $("clearview").title = cleared ? "Show the hidden events again" : "Hide current events (they stay available: click a step to see them)";
+    refreshPills();
+  };
 
   $("form").addEventListener("submit", (e) => {
     e.preventDefault();

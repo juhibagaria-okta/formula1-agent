@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import { createRemoteJWKSet, decodeJwt, jwtVerify } from "jose";
 import type { Config } from "./config.js";
+import { tracedFetch } from "./tracedFetch.js";
 
 interface OidcMetadata {
   authorization_endpoint: string;
@@ -34,7 +35,11 @@ export function createAuth(cfg: Config) {
 
   function discover(): Promise<OidcMetadata> {
     metadata ??= (async () => {
-      const res = await fetch(`${cfg.issuer}/.well-known/openid-configuration`);
+      const res = await tracedFetch(`${cfg.issuer}/.well-known/openid-configuration`, undefined, {
+        hop: "okta-idp",
+        grant: "oidc-discovery",
+        label: "OIDC discovery",
+      });
       if (!res.ok) throw new Error(`OIDC discovery failed (${res.status})`);
       return (await res.json()) as OidcMetadata;
     })().catch((err) => {
@@ -76,20 +81,30 @@ export function createAuth(cfg: Config) {
 
     const meta = await discover();
     const basic = Buffer.from(`${encodeURIComponent(cfg.clientId)}:${encodeURIComponent(cfg.clientSecret)}`).toString("base64");
-    const res = await fetch(meta.token_endpoint, {
-      method: "POST",
-      headers: {
-        "content-type": "application/x-www-form-urlencoded",
-        accept: "application/json",
-        authorization: `Basic ${basic}`,
+    const res = await tracedFetch(
+      meta.token_endpoint,
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/x-www-form-urlencoded",
+          accept: "application/json",
+          authorization: `Basic ${basic}`,
+        },
+        body: new URLSearchParams({
+          grant_type: "authorization_code",
+          code: params.code,
+          redirect_uri: cfg.redirectUri,
+          code_verifier: login.verifier,
+        }),
       },
-      body: new URLSearchParams({
-        grant_type: "authorization_code",
-        code: params.code,
-        redirect_uri: cfg.redirectUri,
-        code_verifier: login.verifier,
-      }),
-    });
+      {
+        hop: "okta-idp",
+        grant: "authorization_code",
+        label: "User login: code + PKCE for gateway-scoped access token and id_token",
+        cache: "fresh",
+        note: "Fresh token minted. This access token is what the agent sends to the gateway.",
+      },
+    );
     const body = (await res.json().catch(() => ({}))) as Record<string, unknown>;
     if (!res.ok || typeof body.access_token !== "string") {
       // Never echo the response body: it can contain sensitive fields.

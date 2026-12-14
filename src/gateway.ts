@@ -1,5 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js";
+import { makeTracedFetch } from "./tracedFetch.js";
 
 export interface ToolInfo {
   name: string;
@@ -23,6 +24,13 @@ export class GatewayAuthError extends Error {
 async function withClient<T>(url: string, token: string | undefined, fn: (client: Client) => Promise<T>): Promise<T> {
   const transport = new StreamableHTTPClientTransport(new URL(url), {
     requestInit: { headers: token ? { Authorization: `Bearer ${token}` } : {} },
+    // Passive tracing only: the request is sent exactly as the SDK builds it.
+    fetch: makeTracedFetch({
+      hop: "mcp-gateway",
+      grant: "MCP JSON-RPC",
+      cache: token ? "hit" : "n/a",
+      note: token ? "Reuses the access token issued at login (no new token minted by the agent)." : "No token sent (dev mode).",
+    }),
   });
   const client = new Client({ name: "formula1-agent", version: "0.1.0" });
   try {

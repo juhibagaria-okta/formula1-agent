@@ -6,6 +6,8 @@ export interface Config {
   gatewayUrl: string;
   /** Issuer of the gateway's custom authorization server (users log in here). */
   issuer: string;
+  /** Okta org URL (authorization server for the optional System Log sign-in). */
+  orgUrl: string;
   clientId: string;
   /** Display name of the registered agent, shown next to its client id in the UI. */
   agentName: string;
@@ -52,6 +54,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     port: Number(env.PORT ?? 3000),
     gatewayUrl,
     issuer: issuer.replace(/\/$/, ""),
+    orgUrl: orgUrlOf(env.OKTA_ORG_URL, issuer),
     clientId,
     agentName: env.AGENT_NAME?.trim() || "Formula 1 Agent",
     clientSecret,
@@ -64,4 +67,14 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     anthropicBaseUrl: env.ANTHROPIC_BASE_URL?.trim() || undefined,
     llmModel: env.LLM_MODEL?.trim() || "claude-haiku-4-5-20251001",
   };
+}
+
+/** OKTA_ORG_URL if set, otherwise the origin of the issuer (https://tenant.okta.com/oauth2/aus... gives https://tenant.okta.com). */
+function orgUrlOf(explicit: string | undefined, issuer: string): string {
+  const raw = explicit?.trim() || issuer;
+  try {
+    return new URL(raw).origin;
+  } catch {
+    return "";
+  }
 }
