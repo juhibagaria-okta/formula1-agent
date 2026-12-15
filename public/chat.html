@@ -483,7 +483,7 @@
       const out = await api("/api/tool", { tool, args, confirm: confirmed === true });
       addMsg("bot", out.reply, consentLink(out.consentUrl));
       addTraces(out.traces);
-      if (logsConnected) setTimeout(loadSyslog, 6000); // System Log lags a few seconds
+      scheduleSyslogPoll(); // System Log lags: retry a few times
     } catch (e) { addMsg("bot", `Error: ${e.message}`); }
   }
 
@@ -508,7 +508,7 @@
       const out = await api("/api/chat", { message: text });
       addMsg("bot", out.reply, out.pendingConfirmation ? confirmBar(out.pendingConfirmation) : consentLink(out.consentUrl));
       addTraces(out.traces);
-      if (logsConnected) setTimeout(loadSyslog, 6000); // System Log lags a few seconds
+      scheduleSyslogPoll(); // System Log lags: retry a few times
     } catch (e) { addMsg("bot", `Error: ${e.message}`); }
   }
 
@@ -626,20 +626,42 @@
     b.hidden = false;
     b.textContent = logsConnected ? "Refresh System Log" : "Connect Okta System Log";
   }
-  async function loadSyslog() {
-    if (!logsConnected) { location.href = "/logs/login"; return; }
+  // Fetches System Log events once. Returns how many new events were added, or -1 on error.
+  // quiet = true is used by the automatic retries: it skips the "No matching events" note.
+  async function loadSyslog(quiet) {
+    if (!logsConnected) { location.href = "/logs/login"; return -1; }
     const b = $("syslog");
     b.disabled = true;
     try {
       const out = await api("/api/system-log");
       addTraces(out.events);
-      if (!out.matched) addTraces([{ id: `log-none-${Date.now()}`, ts: new Date().toISOString(), hop: "agent", grant: "system-log", label: "No matching System Log events yet", cache: "n/a", note: "Okta logs can lag by several seconds. Send a prompt, wait a moment, then refresh.", jwts: [] }]);
+      if (!out.matched && quiet !== true) addTraces([{ id: `log-none-${Date.now()}`, ts: new Date().toISOString(), hop: "agent", grant: "system-log", label: "No matching System Log events yet", cache: "n/a", note: "Okta logs can lag by several seconds. Send a prompt, wait a moment, then refresh.", jwts: [] }]);
+      return out.added || 0;
     } catch (e) {
       if (e.data && e.data.error === "logs_not_connected") { logsConnected = false; setupSyslog({ available: true, connected: false }); }
       addTraces([{ id: `log-err-${Date.now()}`, ts: new Date().toISOString(), hop: "agent", grant: "system-log", label: `System Log: ${e.message}`, cache: "n/a", jwts: [] }]);
+      return -1;
     } finally { b.disabled = false; }
   }
-  $("syslog").onclick = loadSyslog;
+  // Okta writes System Log events a little after the fact (often 10 to 60 seconds). After each prompt, poll a few
+  // times instead of once: wait, fetch, and stop as soon as events have arrived and a later poll finds nothing new.
+  // A newer prompt cancels an older schedule. The manual button below still works at any time.
+  const SYSLOG_RETRY_DELAYS_MS = [5000, 7000, 13000, 20000]; // polls at about 5s, 12s, 25s, 45s after the prompt
+  let syslogRun = 0;
+  async function scheduleSyslogPoll() {
+    if (!logsConnected) return;
+    const run = ++syslogRun;
+    let sawNew = false;
+    for (const delay of SYSLOG_RETRY_DELAYS_MS) {
+      await new Promise((r) => setTimeout(r, delay));
+      if (run !== syslogRun || !logsConnected) return; // superseded by a newer prompt, or disconnected
+      const added = await loadSyslog(true);
+      if (added < 0) return; // error already shown, do not keep retrying
+      if (added > 0) sawNew = true;
+      else if (sawNew) return; // events arrived earlier and nothing new now: settled
+    }
+  }
+  $("syslog").onclick = () => loadSyslog();
   $("clearview").onclick = () => {
     cleared = !cleared;
     for (const n of $("events").querySelectorAll(".ev")) { if (cleared) n.dataset.cleared = "1"; else delete n.dataset.cleared; }

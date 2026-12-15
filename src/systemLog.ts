@@ -107,23 +107,35 @@ export function createSystemLog(cfg: Config) {
     return { token: body.access_token, expiresAt: Math.floor(Date.now() / 1000) + expiresIn };
   }
 
-  /** Fetches events published since `sinceIso` that involve this user or agent. Newest last. */
+  /**
+   * Fetches events published since `sinceIso` that involve this user or agent. Newest last.
+   *
+   * Okta returns at most a few hundred events per page, and a busy org writes many unrelated events. Reading
+   * oldest-first and stopping after a few pages therefore misses the newest events (the ones just produced by
+   * the last prompt). So this reads NEWEST first, and also asks Okta to keyword-search for each identifier (`q`),
+   * then keeps only events that really mention one of them.
+   */
   async function fetchEvents(token: string, sinceIso: string, match: LogMatch): Promise<SystemLogEvent[]> {
     const needles = [match.user, match.userId, match.agentClientId].filter((v): v is string => Boolean(v));
     if (!needles.length) return [];
-    let url: string | null = `${cfg.orgUrl}/api/v1/logs?${new URLSearchParams({ since: sinceIso, sortOrder: "ASCENDING", limit: String(PAGE_SIZE) })}`;
-    const out: SystemLogEvent[] = [];
-    for (let page = 0; url && page < MAX_PAGES; page++) {
-      const res: Response = await fetch(url, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
-      if (res.status === 401) throw new SystemLogError("The System Log sign-in expired. Connect again.", "login_required");
-      if (res.status === 403) throw new SystemLogError("Okta refused the System Log read. The signed-in user needs an admin role that can view logs, and the agent's app needs the okta.logs.read grant.", "forbidden");
-      if (!res.ok) throw new SystemLogError(`System Log request failed (${res.status}).`, "failed");
-      const events = (await res.json()) as SystemLogEvent[];
-      for (const e of events) if (involves(e, needles)) out.push(e);
-      url = nextLink(res.headers.get("link"));
-      if (events.length < PAGE_SIZE) break;
+    const queries: Array<string | undefined> = [...needles, undefined];
+    const byId = new Map<string, SystemLogEvent>();
+    for (const q of queries) {
+      const params = new URLSearchParams({ since: sinceIso, sortOrder: "DESCENDING", limit: String(PAGE_SIZE) });
+      if (q) params.set("q", q);
+      let url: string | null = `${cfg.orgUrl}/api/v1/logs?${params}`;
+      for (let page = 0; url && page < (q ? MAX_PAGES : 1); page++) {
+        const res: Response = await fetch(url, { headers: { authorization: `Bearer ${token}`, accept: "application/json" } });
+        if (res.status === 401) throw new SystemLogError("The System Log sign-in expired. Connect again.", "login_required");
+        if (res.status === 403) throw new SystemLogError("Okta refused the System Log read. The signed-in user needs an admin role that can view logs, and the agent's app needs the okta.logs.read grant.", "forbidden");
+        if (!res.ok) throw new SystemLogError(`System Log request failed (${res.status}).`, "failed");
+        const events = (await res.json()) as SystemLogEvent[];
+        for (const e of events) if (!byId.has(e.uuid) && involves(e, needles)) byId.set(e.uuid, e);
+        url = nextLink(res.headers.get("link"));
+        if (events.length < PAGE_SIZE) break;
+      }
     }
-    return out.slice(-MAX_EVENTS);
+    return [...byId.values()].sort((x, y) => x.published.localeCompare(y.published)).slice(-MAX_EVENTS);
   }
 
   return { startLogin, finishLogin, fetchEvents };
