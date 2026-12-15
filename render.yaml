@@ -4,7 +4,8 @@ services:
     runtime: node
     # The free plan sleeps when idle, which only makes the first page load slow for this app.
     plan: free
-    buildCommand: npm ci && npm run build
+    # NODE_ENV=production makes npm skip devDependencies, but the TypeScript build needs typescript and @types/node.
+    buildCommand: npm ci --include=dev && npm run build
     startCommand: npm start
     healthCheckPath: /health
     envVars:
