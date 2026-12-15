@@ -24,6 +24,29 @@ export class RulesBrain implements Brain {
 
     if (/\bwho\s*am\s*i\b|\bwhoami\b|\bmy identity\b/.test(s)) return call("whoami");
 
+    // Pitwall MCP (live OpenF1 data). Session defaults to "latest".
+    const sessionKey = (): string | number => {
+      const m = /\bsession\s+(\d{3,})\b/.exec(s);
+      return m ? Number(m[1]) : "latest";
+    };
+    const carNo = /\b(?:telemetry|driver|car|undercut)\s+#?(\d{1,2})\b/.exec(s)?.[1];
+    if (/\btelemetry\b/.test(s)) {
+      if (!carNo) return say("To see telemetry: telemetry <car number> [N laps], for example: telemetry 1 5 laps");
+      const laps = /\b(\d{1,3})\s*laps?\b/.exec(s)?.[1];
+      return call("get_driver_telemetry", { driver_number: Number(carNo), session_key: sessionKey(), ...(laps ? { max_laps: Number(laps) } : {}) });
+    }
+    if (/\brace\s*control\b|\bflags?\b|\bsafety car\b/.test(s)) {
+      const cat = /\b(flag|safetycar|drs|carevent)\b/.exec(s.replace("safety car", "safetycar"))?.[1];
+      const category = cat ? { flag: "Flag", safetycar: "SafetyCar", drs: "Drs", carevent: "CarEvent" }[cat] : undefined;
+      return call("get_race_control_feed", { session_key: sessionKey(), ...(category ? { category } : {}), limit: 15 });
+    }
+    if (/\bundercut\b/.test(s)) {
+      const gap = /\bgap\s+(\d+(?:\.\d+)?)/.exec(s)?.[1] ?? /\bundercut\s+(\d+(?:\.\d+)?)\s*s?\b/.exec(s)?.[1];
+      if (!gap && !carNo) return say("To simulate an undercut: undercut gap <seconds>, for example: undercut gap 2.5");
+      return call("simulate_undercut_window", gap ? { gap_to_rival_s: Number(gap) } : { session_key: sessionKey(), driver_number: Number(carNo) });
+    }
+    if (/\b(session|circuit|weather)\b/.test(s)) return call("get_session_overview", { session_key: sessionKey() });
+
     if (/\border\b/.test(s)) {
       const part = partOf(s);
       const team = teamOf(s) ?? (part ? (part.split("-")[0] as "ferrari" | "mclaren") : undefined);
