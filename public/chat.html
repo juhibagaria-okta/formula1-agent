@@ -593,7 +593,7 @@
     $("who").textContent = u.name || u.email || u.sub || "Signed in";
     $("info").textContent = `gateway: ${me.gatewayHost || "n/a"} | brain: ${me.brain}${me.devMode ? " | DEV MODE (no Okta)" : ""}`;
     renderIdentity(me.identity);
-    for (const c of ["standings", "teams", "drivers", "parts ferrari", "results r1", "whoami", "help"]) {
+    for (const c of ["standings", "teams", "drivers", "parts ferrari", "results r1", "telemetry 1 5 laps", "race control", "session", "whoami", "help"]) {
       const b = el("button", { textContent: c });
       b.onclick = () => send(c);
       $("chips").append(b);
