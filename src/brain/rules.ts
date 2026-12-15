@@ -1,3 +1,4 @@
+import type { ToolInfo } from "../gateway.js";
 import { HELP_TEXT, type Brain, type Plan } from "./index.js";
 
 const teamOf = (s: string): "ferrari" | "mclaren" | undefined =>
@@ -11,6 +12,23 @@ const raceOf = (s: string): string | undefined => {
 const driverOf = (s: string): string | undefined => /\b(fer|mcl)-([12])\b/.exec(s)?.[0];
 const partOf = (s: string): string | undefined => /\b(ferrari|mclaren)-p\d+\b/.exec(s)?.[0];
 
+/** Plain-text list of the tools the gateway currently exposes, grouped by MCP server. */
+function describeTools(tools: ToolInfo[]): string {
+  if (!tools.length) return "The gateway is not exposing any tools to this agent right now.";
+  const groups = new Map<string, ToolInfo[]>();
+  for (const t of tools) {
+    const i = t.name.indexOf("_");
+    const server = i > 0 ? t.name.slice(0, i) : "other";
+    groups.set(server, [...(groups.get(server) ?? []), t]);
+  }
+  const lines = [`The gateway exposes ${tools.length} tools:`];
+  for (const [server, list] of groups) {
+    lines.push("", `${server} (${list.length})`);
+    for (const t of list) lines.push(`  ${t.write ? "[write]" : "[read] "} ${t.name.slice(server.length + 1) || t.name}: ${t.description.replace(/^WRITE:\s*/, "").split(/\.\s/)[0]}`);
+  }
+  return lines.join("\n");
+}
+
 const call = (tool: string, args: Record<string, unknown> = {}): Plan => ({ kind: "call", tool, args });
 const say = (text: string): Plan => ({ kind: "text", text });
 
@@ -18,9 +36,11 @@ const say = (text: string): Plan => ({ kind: "text", text });
 export class RulesBrain implements Brain {
   readonly name = "rules";
 
-  async plan(message: string): Promise<Plan> {
+  async plan(message: string, tools: ToolInfo[] = []): Promise<Plan> {
     const s = message.trim().toLowerCase();
     if (!s || /^(help|\?|commands?|what can you do.*)$/.test(s)) return say(HELP_TEXT);
+
+    if (/^(?:(?:list|show|what|which|available|get)\b.*\btools?\b.*|tools)\??$/.test(s)) return say(describeTools(tools));
 
     if (/\bwho\s*am\s*i\b|\bwhoami\b|\bmy identity\b/.test(s)) return call("whoami");
 

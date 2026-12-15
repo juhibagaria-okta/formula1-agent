@@ -18,6 +18,7 @@ export const HELP_TEXT = [
   "  laps r1 fer-1          parts ferrari         whoami",
   "  order ferrari ferrari-p2 2",
   "  strategy mclaren r2 2 stops soft medium hard",
+  "  list tools             (what the gateway exposes to this agent)",
   "  telemetry 1 5 laps    race control [flag]   session (or: weather)",
   "  undercut gap 2.5       (Pitwall tools, live OpenF1 data)",
   "Tools hidden in the gateway are not available, and write actions ask you to confirm.",

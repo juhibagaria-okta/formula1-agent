@@ -17,7 +17,7 @@
   button { background:#262b34; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:6px 10px; cursor:pointer; font:inherit; }
   button:hover { border-color:#4a5260; }
   button.primary { background:var(--red); border-color:var(--red); }
-  main { display:grid; grid-template-columns: minmax(0,1fr) minmax(0,1.15fr); grid-template-rows:minmax(0,1fr); gap:12px; padding:12px; flex:1; min-height:0; }
+  main { display:grid; grid-template-columns: minmax(0,1fr) 12px minmax(0,1.15fr); grid-template-rows:minmax(0,1fr); gap:0; padding:12px; flex:1; min-height:0; }
   section { background:var(--panel); border:1px solid var(--line); border-radius:8px; display:flex; flex-direction:column; min-height:0; }
   section > h2 { margin:0; padding:10px 12px; font-size:13px; color:var(--muted); border-bottom:1px solid var(--line); text-transform:uppercase; letter-spacing:.04em; }
   .scroll { overflow:auto; padding:12px; flex:1 1 0; min-height:0; overflow-x:hidden; }
@@ -26,10 +26,20 @@
   .msg.user { margin-left:auto; }
   .bubble { padding:8px 10px; border-radius:8px; background:#222731; white-space:pre-wrap; word-break:break-word; font-family: ui-monospace, Menlo, monospace; font-size:12.5px; }
   .msg.user .bubble { background:#3a2a2a; font-family:inherit; font-size:14px; }
-  .chips { display:flex; flex-wrap:wrap; gap:6px; padding:8px 12px; border-top:1px solid var(--line); }
+  .chips { display:flex; flex-direction:column; gap:6px; padding:8px 12px; border-top:1px solid var(--line); }
+  .chipgroup { display:flex; flex-wrap:wrap; align-items:center; gap:6px; padding-left:8px; border-left:3px solid var(--grp, var(--line)); }
+  .chipgroup.f1 { --grp:#e8472b; } .chipgroup.pit { --grp:#4aa8e0; }
+  .chipgroup .grplabel { flex:none; width:92px; font-size:10.5px; letter-spacing:.08em; text-transform:uppercase; color:var(--grp, var(--muted)); font-weight:600; }
+  .chipgroup.pit button:hover { border-color:#4aa8e0; } .chipgroup.f1 button:hover { border-color:#e8472b; }
   form.send { display:flex; gap:8px; padding:12px; border-top:1px solid var(--line); }
   form.send input { flex:1; background:#10131a; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px 10px; font:inherit; }
-  .left { display:grid; grid-template-rows: minmax(0,1.5fr) minmax(0,1fr); gap:12px; min-height:0; }
+  .left { display:grid; grid-template-rows: minmax(0,1.5fr) 12px minmax(0,1fr); gap:0; min-height:0; }
+  .vsplitter { cursor:col-resize; position:relative; touch-action:none; }
+  .vsplitter::after { content:""; position:absolute; top:35%; bottom:35%; left:4px; width:4px; border-radius:2px; background:var(--line); }
+  .vsplitter:hover::after, .vsplitter.drag::after { background:var(--red); }
+  .splitter { cursor:row-resize; position:relative; touch-action:none; }
+  .splitter::after { content:""; position:absolute; left:35%; right:35%; top:4px; height:4px; border-radius:2px; background:var(--line); }
+  .splitter:hover::after, .splitter.drag::after { background:var(--red); }
   .controls { display:flex; flex-wrap:wrap; align-items:center; gap:8px 14px; padding:8px 12px; border-top:1px solid var(--line); background:#14171d; font-size:12.5px; }
   .controls label { display:flex; align-items:center; gap:6px; cursor:pointer; }
   .inspector { border-color:#33405a; }
@@ -223,11 +233,13 @@
         <button class="primary" type="submit">Send</button>
       </form>
     </section>
+    <div class="splitter" id="splitter" title="Drag to resize chat and tools (double-click to reset)"></div>
     <section>
       <h2>Tools available through the gateway</h2>
       <div class="scroll" id="tools"><span class="note">Loading tools…</span></div>
     </section>
   </div>
+  <div class="vsplitter" id="vsplitter" title="Drag to resize left and right (double-click to reset)"></div>
   <section class="inspector">
     <h2>Security &amp; XAA Inspector <button id="syslog" title="Read the gateway-side exchange events from Okta's System Log" hidden>Okta System Log</button> <button id="clearview" title="Hide current events (the server keeps its log)">Clear view</button></h2>
     <div class="flow" id="flow">
@@ -593,10 +605,20 @@
     $("who").textContent = u.name || u.email || u.sub || "Signed in";
     $("info").textContent = `gateway: ${me.gatewayHost || "n/a"} | brain: ${me.brain}${me.devMode ? " | DEV MODE (no Okta)" : ""}`;
     renderIdentity(me.identity);
-    for (const c of ["standings", "teams", "drivers", "parts ferrari", "results r1", "telemetry 1 5 laps", "race control", "session", "whoami", "help"]) {
-      const b = el("button", { textContent: c });
-      b.onclick = () => send(c);
-      $("chips").append(b);
+    const groups = [
+      { cls: "f1", label: "Formula 1 MCP", tip: "These buttons call tools on the Formula 1 MCP server", cmds: ["standings", "teams", "drivers", "parts ferrari", "results r1", "whoami"] },
+      { cls: "pit", label: "Pitwall MCP", tip: "These buttons call tools on the Pitwall MCP server (live OpenF1 data)", cmds: ["telemetry 1 5 laps", "race control", "session"] },
+      { cls: "", label: "Chat", tip: "Handled by the agent itself", cmds: ["help"] },
+    ];
+    for (const g of groups) {
+      const row = el("div", { className: "chipgroup " + g.cls, title: g.tip });
+      row.append(el("span", { className: "grplabel", textContent: g.label }));
+      for (const c of g.cmds) {
+        const b = el("button", { textContent: c });
+        b.onclick = () => send(c);
+        row.append(b);
+      }
+      $("chips").append(row);
     }
     addMsg("bot", "Hi! I answer Formula 1 questions using only the tools the Okta Agent Gateway lets me see.\nType help for examples.");
     $("force").checked = localStorage.getItem("forceFresh") === "1";
@@ -606,6 +628,44 @@
     const pending = sessionStorage.getItem("pendingPrompt");
     if (pending) { sessionStorage.removeItem("pendingPrompt"); send(pending, true); }
   }
+
+  // Draggable divider between the chat and the tools panel (remembers its position).
+  (() => {
+    const left = document.querySelector(".left"), bar = $("splitter");
+    const apply = (f) => { left.style.gridTemplateRows = f ? `minmax(0,${f}fr) 12px minmax(0,${1 - f}fr)` : ""; };
+    const saved = parseFloat(localStorage.getItem("splitFrac") || "");
+    if (saved > 0.2 && saved < 0.9) apply(saved);
+    bar.addEventListener("pointerdown", (e) => {
+      bar.setPointerCapture(e.pointerId); bar.classList.add("drag");
+      const move = (ev) => {
+        const r = left.getBoundingClientRect();
+        const f = Math.min(0.85, Math.max(0.25, (ev.clientY - r.top) / r.height));
+        apply(f); localStorage.setItem("splitFrac", String(f));
+      };
+      const up = () => { bar.classList.remove("drag"); bar.removeEventListener("pointermove", move); bar.removeEventListener("pointerup", up); };
+      bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", up);
+    });
+    bar.addEventListener("dblclick", () => { localStorage.removeItem("splitFrac"); apply(0); });
+  })();
+
+  // Draggable divider between the left column and the inspector (remembers its position).
+  (() => {
+    const main = document.querySelector("main"), bar = $("vsplitter");
+    const apply = (f) => { main.style.gridTemplateColumns = f ? `minmax(0,${f}fr) 12px minmax(0,${1 - f}fr)` : ""; };
+    const saved = parseFloat(localStorage.getItem("vsplitFrac") || "");
+    if (saved > 0.2 && saved < 0.8) apply(saved);
+    bar.addEventListener("pointerdown", (e) => {
+      bar.setPointerCapture(e.pointerId); bar.classList.add("drag");
+      const move = (ev) => {
+        const r = main.getBoundingClientRect();
+        const f = Math.min(0.75, Math.max(0.25, (ev.clientX - r.left) / r.width));
+        apply(f); localStorage.setItem("vsplitFrac", String(f));
+      };
+      const up = () => { bar.classList.remove("drag"); bar.removeEventListener("pointermove", move); bar.removeEventListener("pointerup", up); };
+      bar.addEventListener("pointermove", move); bar.addEventListener("pointerup", up);
+    });
+    bar.addEventListener("dblclick", () => { localStorage.removeItem("vsplitFrac"); apply(0); });
+  })();
 
   $("force").addEventListener("change", () => localStorage.setItem("forceFresh", $("force").checked ? "1" : "0"));
   $("clear").onclick = async () => {
